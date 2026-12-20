@@ -1,36 +1,208 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>EclipseLlama - Privacy-first AI Coding Assistant for Eclipse</title>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101812" />
+    <meta
+      name="description"
+      content="Bring private, local AI coding assistance to Eclipse IDE with EclipseLlama."
+    />
+    <title>EclipseLlama — Local AI for Eclipse</title>
     <style>
-        body { font-family: sans-serif; max-width: 800px; margin: 40px auto; line-height: 1.6; padding: 0 20px; }
-        h1 { color: #2c3e50; }
-        code { background: #f4f4f4; padding: 2px 5px; border-radius: 3px; }
-        .section { margin: 30px 0; }
-        a { color: #0366d6; text-decoration: none; }
-        a:hover { text-decoration: underline; }
+      :root {
+        color-scheme: dark;
+        --bg: #101812;
+        --panel: #17231b;
+        --panel-light: #1d2c22;
+        --text: #f0f3e9;
+        --muted: #a4b3a5;
+        --lime: #c3f56a;
+        --line: #304337;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        background:
+          radial-gradient(ellipse at 75% 4%, rgb(119 168 65 / 14%), transparent 34rem),
+          var(--bg);
+        color: var(--text);
+        line-height: 1.6;
+      }
+      a { color: inherit; text-decoration: none; }
+      a:focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; }
+      .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+      header { padding: 24px 0; }
+      .nav { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+      .brand { display: flex; align-items: center; gap: 11px; font-size: 17px; font-weight: 750; letter-spacing: -.03em; }
+      .brand-mark {
+        display: grid; width: 38px; height: 38px; place-items: center; border-radius: 12px;
+        background: var(--lime); color: #17210f; font-size: 22px;
+      }
+      .nav-links { display: flex; align-items: center; gap: 25px; color: var(--muted); font-size: 14px; }
+      .nav-links a:hover, .text-link:hover { color: var(--lime); }
+      .nav-cta { padding: 9px 14px; border: 1px solid var(--line); border-radius: 9px; color: var(--text); }
+      .hero { display: grid; grid-template-columns: 1fr .9fr; align-items: center; gap: 58px; padding: 77px 0 90px; }
+      .eyebrow { color: var(--lime); font-size: 12px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+      h1 { max-width: 650px; margin: 19px 0; font-size: clamp(42px, 6vw, 70px); line-height: 1.02; letter-spacing: -.065em; }
+      h1 span { color: var(--lime); }
+      .lead { max-width: 540px; margin: 0; color: var(--muted); font-size: 18px; }
+      .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+      .button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 13px 18px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; font-weight: 700; transition: transform .18s ease, background .18s ease; }
+      .button:hover { transform: translateY(-2px); }
+      .button-primary { border-color: var(--lime); background: var(--lime); color: #17210f; }
+      .button-secondary { background: rgb(255 255 255 / 3%); }
+      .privacy-note { margin-top: 18px; color: var(--muted); font-size: 13px; }
+      .privacy-note strong { color: var(--text); }
+      .editor {
+        position: relative; overflow: hidden; min-height: 345px; border: 1px solid #3c5141; border-radius: 18px;
+        background: linear-gradient(145deg, #1a2920, #121b16 68%); box-shadow: 0 24px 80px rgb(0 0 0 / 28%);
+      }
+      .editor:before { position: absolute; inset: auto -35px -130px auto; width: 300px; height: 300px; border-radius: 50%; background: rgb(195 245 106 / 12%); content: ""; filter: blur(1px); }
+      .editor-bar { display: flex; align-items: center; gap: 7px; padding: 16px 18px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #617665; }
+      .editor-title { margin-left: 8px; }
+      .editor-body { position: relative; display: grid; grid-template-columns: 35px 1fr; gap: 14px; padding: 28px 20px; font: 13px/2 "SFMono-Regular", Consolas, monospace; }
+      .line-no { color: #647669; text-align: right; white-space: pre-line; }
+      .code { color: #dce8d7; white-space: pre-line; }
+      .code .green { color: var(--lime); }
+      .code .blue { color: #8bc7ed; }
+      .assistant-card {
+        position: absolute; right: 18px; bottom: 20px; width: min(285px, 75%); padding: 15px 16px;
+        border: 1px solid #465b49; border-radius: 12px; background: #223327; box-shadow: 0 12px 30px rgb(0 0 0 / 28%);
+      }
+      .assistant-label { color: var(--lime); font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+      .assistant-card p { margin: 7px 0 0; color: #d9e3d6; font-size: 12px; line-height: 1.5; }
+      .section { padding: 75px 0; border-top: 1px solid rgb(164 179 165 / 14%); }
+      .section-heading { max-width: 620px; margin-bottom: 32px; }
+      h2 { margin: 11px 0; font-size: clamp(30px, 4vw, 44px); line-height: 1.12; letter-spacing: -.05em; }
+      .section-heading p { margin: 0; color: var(--muted); }
+      .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+      .feature { min-height: 170px; padding: 23px; border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(150deg, rgb(255 255 255 / 4%), transparent); }
+      .feature-icon { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 11px; background: #263a2a; color: var(--lime); font-size: 18px; }
+      h3 { margin: 16px 0 7px; font-size: 16px; }
+      .feature p { margin: 0; color: var(--muted); font-size: 14px; }
+      .install { display: grid; grid-template-columns: .8fr 1.2fr; gap: 50px; align-items: start; }
+      .steps { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+      .steps li { position: relative; min-height: 65px; padding: 4px 0 4px 52px; color: var(--muted); counter-increment: step; }
+      .steps li:before { position: absolute; top: 0; left: 0; display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--lime); content: counter(step, decimal-leading-zero); font-size: 11px; font-weight: 800; }
+      .steps strong { display: block; margin-bottom: 3px; color: var(--text); }
+      .steps code { color: var(--lime); font: 12px "SFMono-Regular", Consolas, monospace; overflow-wrap: anywhere; }
+      .callout { padding: 23px; border: 1px solid #3b503d; border-radius: 14px; background: var(--panel); }
+      .callout h3 { margin-top: 0; }
+      .callout p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+      .text-link { color: var(--lime); font-weight: 700; }
+      footer { padding: 26px 0 34px; border-top: 1px solid rgb(164 179 165 / 14%); color: var(--muted); font-size: 13px; }
+      .footer-row { display: flex; justify-content: space-between; gap: 18px; }
+      @media (max-width: 760px) {
+        .hero, .install { grid-template-columns: 1fr; gap: 35px; }
+        .hero { padding: 50px 0 65px; }
+        .editor { min-height: 320px; }
+        .feature-grid { grid-template-columns: repeat(2, 1fr); }
+        .nav-links { gap: 14px; }
+        .nav-links a:not(.nav-cta) { display: none; }
+      }
+      @media (max-width: 480px) {
+        .wrap { width: min(100% - 30px, 1120px); }
+        .feature-grid { grid-template-columns: 1fr; }
+        .footer-row { flex-direction: column; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *:before, *:after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+      }
     </style>
-</head>
-<body>
-    <h1>EclipseLlama</h1>
-    <p><strong>Privacy-first AI coding assistant for Eclipse (Ollama)</strong></p>
-    
-    <div class="section">
-        <h2>About</h2>
-        <p>EclipseLlama is an Eclipse plugin that integrates local LLMs via Ollama for code assistance, keeping your code private and on-device.</p>
-    </div>
-    
-    <div class="section">
-        <h2>Installation</h2>
-        <p>Visit the <a href="./updatesite/">Update Site</a> for installation instructions.</p>
-    </div>
-    
-    <div class="section">
-        <h2>Links</h2>
-        <ul>
-            <li><a href="https://github.com/vijaytank/eclipsellama">GitHub Repository</a></li>
-            <li><a href="./updatesite/">Plugin Update Site</a></li>
-        </ul>
-    </div>
-</body>
+  </head>
+  <body>
+    <header class="wrap">
+      <nav class="nav" aria-label="Main navigation">
+        <a class="brand" href="#" aria-label="EclipseLlama home"><span class="brand-mark" aria-hidden="true">🦙</span>EclipseLlama</a>
+        <div class="nav-links">
+          <a href="#features">Features</a>
+          <a href="#install">Get started</a>
+          <a class="nav-cta" href="https://github.com/vijaytank/eclipsellama">View on GitHub ↗</a>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero wrap">
+        <div>
+          <div class="eyebrow">Your IDE. Your models. Your code.</div>
+          <h1>Local AI, right where <span>you code.</span></h1>
+          <p class="lead">Bring an AI coding partner into Eclipse. Chat, understand unfamiliar code, and get help with the repetitive work—while keeping your project on your machine.</p>
+          <div class="actions">
+            <a class="button button-primary" href="./updatesite/">Install in Eclipse <span aria-hidden="true">→</span></a>
+            <a class="button button-secondary" href="https://github.com/vijaytank/eclipsellama">Explore the project</a>
+          </div>
+          <p class="privacy-note"><strong>Built for local-first workflows.</strong> Connect to Ollama on your machine or configure an OpenAI-compatible endpoint.</p>
+        </div>
+        <div class="editor" role="img" aria-label="Illustration of code in an editor with an EclipseLlama explanation">
+          <div class="editor-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="editor-title">OrderService.java · Eclipse</span></div>
+          <div class="editor-body">
+            <div class="line-no">12
+13
+14
+15
+16
+17
+18</div>
+            <div class="code"><span class="blue">public</span> Order <span class="green">createOrder</span>(Cart cart) {
+  <span class="blue">var</span> items = cart.getItems();
+  <span class="blue">if</span> (items.isEmpty()) {
+    <span class="blue">throw new</span> EmptyCartException();
+  }
+  <span class="blue">return</span> repository.save(
+    Order.from(items));
+}</div>
+          </div>
+          <div class="assistant-card"><div class="assistant-label">✦ EclipseLlama</div><p>This method validates the cart, then creates and saves an order from its items.</p></div>
+        </div>
+      </section>
+
+      <section class="section" id="features">
+        <div class="wrap">
+          <div class="section-heading">
+            <div class="eyebrow">A useful assistant, not another tab</div>
+            <h2>Keep your flow. Get unstuck.</h2>
+            <p>Ask questions in chat or work directly with the code you have selected in the editor.</p>
+          </div>
+          <div class="feature-grid">
+            <article class="feature"><div class="feature-icon" aria-hidden="true">✦</div><h3>Chat in Eclipse</h3><p>Ask about an implementation or explore a problem without leaving your workspace.</p></article>
+            <article class="feature"><div class="feature-icon" aria-hidden="true">⌕</div><h3>Understand code</h3><p>Select a method and get an explanation grounded in the code you are reading.</p></article>
+            <article class="feature"><div class="feature-icon" aria-hidden="true">↗</div><h3>Fix and improve</h3><p>Get a starting point for debugging and improving selected code.</p></article>
+            <article class="feature"><div class="feature-icon" aria-hidden="true">✓</div><h3>Generate tests</h3><p>Turn existing logic into a first draft of useful unit tests.</p></article>
+            <article class="feature"><div class="feature-icon" aria-hidden="true">⌘</div><h3>Document faster</h3><p>Draft Javadoc for methods and classes right from the editor.</p></article>
+            <article class="feature"><div class="feature-icon" aria-hidden="true">⚡</div><h3>Code completion</h3><p>Get AI-powered completion suggestions as you work.</p></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="install">
+        <div class="wrap install">
+          <div class="section-heading">
+            <div class="eyebrow">Up and running in minutes</div>
+            <h2>Bring your model. Keep your workspace.</h2>
+            <p>Set up your model endpoint, install the plugin, then ask your first question.</p>
+          </div>
+          <div>
+            <ol class="steps">
+              <li><strong>Start a model endpoint</strong>Install <a class="text-link" href="https://ollama.com/">Ollama</a> and pull a coding model, or use an OpenAI-compatible endpoint.</li>
+              <li><strong>Install EclipseLlama</strong>In Eclipse, open <em>Help → Install New Software…</em> and add <code>https://vijaytank.github.io/eclipsellama/updatesite/</code>.</li>
+              <li><strong>Connect and code</strong>Choose your endpoint and model in preferences, then open chat or select code for an action.</li>
+            </ol>
+            <div class="callout" style="margin-top: 24px">
+              <h3>Made for Eclipse developers</h3>
+              <p>Requires Eclipse 2023-12 or newer and Java 21 or a compatible JDK. See the repository for setup details, source, and release notes.</p>
+              <p><a class="text-link" href="https://github.com/vijaytank/eclipsellama#readme">Read the full guide →</a></p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer><div class="wrap footer-row"><span>© EclipseLlama · Open source under the MIT License</span><span><a class="text-link" href="https://github.com/vijaytank/eclipsellama">GitHub</a> · <a class="text-link" href="./updatesite/">Update site</a></span></div></footer>
+  </body>
 </html>

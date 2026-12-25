@@ -42,7 +42,7 @@ def main():
     
     # Use Eclipse p2 publisher to generate metadata
     # We need an Eclipse installation with p2 publisher app
-    eclipse_path = r"C:\Users\Vijay\eclipse\committers-2026-06"
+    eclipse_path = r"C:\Users\Vijay\eclipse"
     
     # Generate p2 metadata
     eclipse_exe = os.path.join(eclipse_path, "eclipse.exe")

@@ -25,3 +25,8 @@ Thumbs.db
 .metadata/
 
 .superbrain
+
+# Build script temporary artifacts
+scripts/javac_cp.txt
+scripts/sources.txt
+scripts/tests.txt

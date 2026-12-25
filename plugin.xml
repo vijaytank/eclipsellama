@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<plugin>
+<plugin id="com.eclipsellama.plugin" name="EclipseLlama" version="2.1.0">
   <!-- 🦙 EclipseLlama Perspective -->
   <extension point="org.eclipse.ui.perspectives">
     <perspective

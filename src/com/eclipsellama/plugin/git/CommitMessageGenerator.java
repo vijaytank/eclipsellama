@@ -2,6 +2,7 @@ package com.eclipsellama.plugin.git;
 
 import com.eclipsellama.plugin.core.ClientProvider;
 import com.eclipsellama.plugin.preferences.EclipseLlamaPreferences;
+import com.eclipsellama.plugin.security.PromptSanitizer;
 
 /**
  * Generates commit messages from git diff using AI.
@@ -27,8 +28,12 @@ public class CommitMessageGenerator {
 		// Truncate very long diffs
 		String truncatedDiff = diff.length() > 3000 ? diff.substring(0, 3000) + "\n..." : diff;
 
+		// Sanitize user-controlled diff content before it reaches the LLM prompt
+		// (defense against prompt injection embedded in code changes).
+		String sanitizedDiff = PromptSanitizer.sanitizeUserInput(truncatedDiff);
+
 		// Simple prompt
-		String prompt = "Git commit message for this diff (format: type: description):\n\n" + truncatedDiff
+		String prompt = "Git commit message for this diff (format: type: description):\n\n" + sanitizedDiff
 				+ "\n\nCommit message:";
 
 		try {

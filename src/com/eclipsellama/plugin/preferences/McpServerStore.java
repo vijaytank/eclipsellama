@@ -12,12 +12,14 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import com.eclipsellama.plugin.mcp.McpServerConfig;
+import com.eclipsellama.plugin.security.SecurePrefsStore;
 
 /**
  * Persists configured MCP servers to {@code ~/.eclipsellama/mcp_servers.json}.
  * Using standard JSON file persistence eliminates OSGi early-startup preference
  * dependency issues while ensuring clean serialization of all server fields and
- * discovered tools.
+ * discovered tools. Sensitive bearer tokens are stored in
+ * {@link SecurePrefsStore} (encrypted), never in plain-text JSON.
  */
 public final class McpServerStore {
 
@@ -59,7 +61,17 @@ public final class McpServerStore {
 				cfg.setName(obj.optString("name", null));
 				cfg.setTransport(obj.optString("transport", null));
 				cfg.setEndpoint(obj.optString("endpoint", null));
-				cfg.setBearerToken(obj.optString("bearerToken", null));
+				String jsonToken = obj.optString("bearerToken", null);
+				cfg.setBearerToken(jsonToken);
+				// Fall back to SecurePrefsStore when JSON no longer holds the token
+				// (post-migration, bearer tokens live in encrypted secure storage).
+				if ((jsonToken == null || jsonToken.isBlank()) && SecurePrefsStore.isAvailable()
+						&& cfg.getName() != null) {
+					String secureToken = SecurePrefsStore.secureGetOrDefault("mcp/" + cfg.getName(), "bearerToken", null);
+					if (secureToken != null && !secureToken.isBlank()) {
+						cfg.setBearerToken(secureToken);
+					}
+				}
 				cfg.setCommand(obj.optString("command", null));
 				cfg.setArguments(obj.optString("arguments", null));
 
@@ -101,7 +113,12 @@ public final class McpServerStore {
 				obj.put("name", s.getName() != null ? s.getName() : "");
 				obj.put("transport", s.getTransport() != null ? s.getTransport() : "");
 				obj.put("endpoint", s.getEndpoint() != null ? s.getEndpoint() : "");
-				obj.put("bearerToken", s.getBearerToken() != null ? s.getBearerToken() : "");
+				// Bearer tokens are stored in SecurePrefsStore (encrypted), not plain-text JSON.
+				obj.put("bearerToken", "");
+				if (s.getBearerToken() != null && !s.getBearerToken().isBlank() && SecurePrefsStore.isAvailable()
+						&& s.getName() != null) {
+					SecurePrefsStore.securePutEncrypted("mcp/" + s.getName(), "bearerToken", s.getBearerToken());
+				}
 				obj.put("command", s.getCommand() != null ? s.getCommand() : "");
 				obj.put("arguments", s.getArguments() != null ? s.getArguments() : "");
 

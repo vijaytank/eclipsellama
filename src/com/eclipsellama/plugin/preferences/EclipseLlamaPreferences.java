@@ -8,6 +8,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Properties;
 
+import com.eclipsellama.plugin.security.SecurePrefsStore;
+
 /**
  * Preferences manager for EclipseLlama. Stores settings in
  * ~/.eclipsellama/config.properties
@@ -171,11 +173,17 @@ public final class EclipseLlamaPreferences {
 	}
 
 	/**
-	 * Get api key.
+	 * Get api key. Falls back to SecurePrefsStore when the plaintext value is
+	 * empty, so keys migrated by {@code SetupLauncher.migratePreferences()} remain
+	 * readable after legacy plaintext fields are cleared.
 	 */
 	public static String getApiKey() {
 		load();
-		return properties.getProperty(KEY_API_KEY, "");
+		String key = properties.getProperty(KEY_API_KEY, "");
+		if ((key == null || key.isBlank()) && SecurePrefsStore.isAvailable()) {
+			return SecurePrefsStore.secureGetOrDefault("api/openai", "apiKey", "");
+		}
+		return key;
 	}
 
 	/**
@@ -319,11 +327,17 @@ public final class EclipseLlamaPreferences {
 	}
 
 	/**
-	 * Get the web search API key (Brave, etc.).
+	 * Get the web search API key (Brave, etc.). Falls back to SecurePrefsStore
+	 * when the plaintext value is empty, so keys migrated by
+	 * {@code SetupLauncher.migratePreferences()} remain readable.
 	 */
 	public static String getSearchApiKey() {
 		load();
-		return properties.getProperty(KEY_SEARCH_API_KEY, "");
+		String key = properties.getProperty(KEY_SEARCH_API_KEY, "");
+		if ((key == null || key.isBlank()) && SecurePrefsStore.isAvailable()) {
+			return SecurePrefsStore.secureGetOrDefault("search/brave", "apiKey", "");
+		}
+		return key;
 	}
 
 	/**

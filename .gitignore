@@ -15,6 +15,10 @@ export/
 !lib/*.jar
 !docs/updatesite/**/*.jar
 
+# Extracted library artifacts
+ch/
+org/
+
 # OS files
 .DS_Store
 Thumbs.db

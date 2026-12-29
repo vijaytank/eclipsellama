@@ -1,5 +1,13 @@
-param()
-$p2Jars = (Get-ChildItem "C:\Users\Vijay\.p2\pool\plugins" -Filter "*.jar" | Where-Object { $_.Name -notmatch "\.source_" } | Select-Object -ExpandProperty FullName)
+param(
+    [string]$P2PluginsDir = $(if ($env:ECLIPSE_P2_PLUGINS) { $env:ECLIPSE_P2_PLUGINS } else { Join-Path $HOME ".p2\pool\plugins" })
+)
+
+if (-not (Test-Path $P2PluginsDir)) {
+    Write-Error "Eclipse p2 plugins directory not found at '$P2PluginsDir'. Pass -P2PluginsDir <path> or set ECLIPSE_P2_PLUGINS."
+    exit 1
+}
+
+$p2Jars = (Get-ChildItem $P2PluginsDir -Filter "*.jar" | Where-Object { $_.Name -notmatch "\.source_" } | Select-Object -ExpandProperty FullName)
 $cpList = @("bin", "lib\json-20240303.jar") + $p2Jars
 $cpString = $cpList -join [System.IO.Path]::PathSeparator
 

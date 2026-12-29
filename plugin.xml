@@ -20,12 +20,14 @@
 
   <!-- 🦙 Place Chat View on Left in Perspective -->
   <extension point="org.eclipse.ui.perspectiveExtensions">
-    <view
-      id="com.eclipsellama.plugin.view.chat"
-      relative="org.eclipse.ui.editors"
-      relationship="left"
-      visible="true"
-      ratio="0.25"/>
+    <perspectiveExtension targetID="com.eclipsellama.plugin.perspective">
+      <view
+        id="com.eclipsellama.plugin.view.chat"
+        relative="org.eclipse.ui.editors"
+        relationship="left"
+        visible="true"
+        ratio="0.25"/>
+    </perspectiveExtension>
   </extension>
 
   <!-- 🦙 First-Time Setup -->
@@ -35,23 +37,17 @@
 
   <!-- 🦙 Preferences Page -->
     <extension point="org.eclipse.ui.preferencePages">
-      <!-- Category for EclipseLlama preferences -->
-      <category
-        id="com.eclipsellama.plugin.preference.category"
-        name="EclipseLlama"/>
       <page
         id="com.eclipsellama.plugin.preferences"
         name="EclipseLlama"
         icon="icons/setting.png"
-        class="com.eclipsellama.plugin.preferences.EclipseLlamaPreferencePage"
-        categoryId="com.eclipsellama.plugin.preference.category"/>
+        class="com.eclipsellama.plugin.preferences.EclipseLlamaPreferencePage"/>
       <!-- NEW MCP PREFERENCE PAGE -->
       <page
         id="com.eclipsellama.plugin.preferences.mcp"
         name="MCP Servers"
         class="com.eclipsellama.plugin.preferences.McpPreferencePage"
-        icon="icons/setting.png"
-        categoryId="com.eclipsellama.plugin.preference.category"/>
+        icon="icons/setting.png"/>
     </extension>
 
   <!-- 🦙 Commands -->

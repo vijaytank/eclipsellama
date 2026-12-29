@@ -1,153 +1,159 @@
 package com.eclipsellama.plugin.git;
 
 import com.eclipsellama.plugin.core.ClientProvider;
-import com.eclipsellama.plugin.core.OllamaClient;
 import com.eclipsellama.plugin.preferences.EclipseLlamaPreferences;
+import com.eclipsellama.plugin.security.PromptSanitizer;
 
 /**
  * Generates commit messages from git diff using AI.
  */
 public class CommitMessageGenerator {
 
-    // Debug mode - set to true for development only
-    private static final boolean DEBUG_MODE = false;
+	// Debug mode - set to true for development only
+	private static final boolean DEBUG_MODE = false;
 
-    // Stores debug info for display
-    private static String lastRawResponse = "";
-    private static String lastModel = "";
+	// Stores debug info for display
+	private static String lastRawResponse = "";
+	private static String lastModel = "";
 
-    /**
-     * Generate a commit message from the diff.
-     */
-    public static String generate(String diff) {
-        if (diff == null || diff.trim().isEmpty()) {
-            lastRawResponse = "(no diff provided)";
-            return "chore: update files";
-        }
+	/**
+	 * Generate a commit message from the diff.
+	 */
+	public static String generate(String diff) {
+		if (diff == null || diff.trim().isEmpty()) {
+			lastRawResponse = "(no diff provided)";
+			return "chore: update files";
+		}
 
-        // Truncate very long diffs
-        String truncatedDiff = diff.length() > 3000
-                ? diff.substring(0, 3000) + "\n..."
-                : diff;
+		// Truncate very long diffs
+		String truncatedDiff = diff.length() > 3000 ? diff.substring(0, 3000) + "\n..." : diff;
 
-        // Simple prompt
-        String prompt = "Git commit message for this diff (format: type: description):\n\n" +
-                truncatedDiff + "\n\nCommit message:";
+		// Sanitize user-controlled diff content before it reaches the LLM prompt
+		// (defense against prompt injection embedded in code changes).
+		String sanitizedDiff = PromptSanitizer.sanitizeUserInput(truncatedDiff);
 
-        try {
-            lastModel = EclipseLlamaPreferences.getModel();
-            String result = ClientProvider.getClient().generate(prompt, lastModel);
-            lastRawResponse = result;
+		// Simple prompt
+		String prompt = "Git commit message for this diff (format: type: description):\n\n" + sanitizedDiff
+				+ "\n\nCommit message:";
 
-            // Clean up the response
-            result = cleanResponse(result);
+		try {
+			lastModel = EclipseLlamaPreferences.getModel();
+			String result = ClientProvider.getClient().generate(prompt, lastModel);
+			lastRawResponse = result;
 
-            return result.isEmpty() ? "chore: update files" : result;
+			// Clean up the response
+			result = cleanResponse(result);
 
-        } catch (Exception e) {
-            lastRawResponse = "ERROR: " + e.getMessage();
-            return "chore: update files";
-        }
-    }
+			return result.isEmpty() ? "chore: update files" : result;
 
-    /**
-     * Get debug info for display. TODO: Remove before publishing!
-     */
-    public static String getDebugInfo() {
-        if (!DEBUG_MODE)
-            return null;
-        return "Model: " + lastModel + "\n\n" +
-                "Raw Response:\n" + lastRawResponse;
-    }
+		} catch (Exception e) {
+			lastRawResponse = "ERROR: " + e.getMessage();
+			return "chore: update files";
+		}
+	}
 
-    /**
-     * Clean the AI response to extract just the commit message.
-     */
-    private static String cleanResponse(String response) {
-        if (response == null || response.isEmpty())
-            return "";
+	/**
+	 * Get debug info for display. TODO: Remove before publishing!
+	 */
+	public static String getDebugInfo() {
+		if (!DEBUG_MODE) {
+			return null;
+		}
+		return "Model: " + lastModel + "\n\n" + "Raw Response:\n" + lastRawResponse;
+	}
 
-        String result = response.trim();
+	/**
+	 * Clean the AI response to extract just the commit message.
+	 */
+	private static String cleanResponse(String response) {
+		if (response == null || response.isEmpty()) {
+			return "";
+		}
 
-        // Take first line only
-        int newline = result.indexOf('\n');
-        if (newline > 0) {
-            result = result.substring(0, newline).trim();
-        }
+		String result = response.trim();
 
-        // Remove common prefixes (case insensitive)
-        String lower = result.toLowerCase();
-        String[] prefixes = { "commit:", "message:", "commit message:", "git commit:", "```", "sure,", "here's" };
-        for (String prefix : prefixes) {
-            if (lower.startsWith(prefix)) {
-                result = result.substring(prefix.length()).trim();
-                lower = result.toLowerCase();
-            }
-        }
+		// Take first line only
+		int newline = result.indexOf('\n');
+		if (newline > 0) {
+			result = result.substring(0, newline).trim();
+		}
 
-        // Remove quotes and backticks
-        result = result.replace("`", "").replace("\"", "").replace("'", "");
+		// Remove common prefixes (case insensitive)
+		String lower = result.toLowerCase();
+		String[] prefixes = { "commit:", "message:", "commit message:", "git commit:", "```", "sure,", "here's" };
+		for (String prefix : prefixes) {
+			if (lower.startsWith(prefix)) {
+				result = result.substring(prefix.length()).trim();
+				lower = result.toLowerCase();
+			}
+		}
 
-        // Fix "type: actual content" where type is literally "type"
-        if (lower.startsWith("type:")) {
-            result = "chore:" + result.substring(5);
-        }
+		// Remove quotes and backticks
+		result = result.replace("`", "").replace("\"", "").replace("'", "");
 
-        // Remove parenthetical explanations like "(because...)" or "(since...)"
-        int parenStart = result.indexOf(" (");
-        if (parenStart > 5) {
-            result = result.substring(0, parenStart).trim();
-        }
+		// Fix "type: actual content" where type is literally "type"
+		if (lower.startsWith("type:")) {
+			result = "chore:" + result.substring(5);
+		}
 
-        // If still invalid, search for valid line in response
-        if (!isValidFormat(result)) {
-            String[] lines = response.split("\n");
-            for (String line : lines) {
-                line = line.trim().replace("`", "");
-                if (isValidFormat(line)) {
-                    int paren = line.indexOf(" (");
-                    if (paren > 5)
-                        line = line.substring(0, paren).trim();
-                    return line;
-                }
-            }
-            return "chore: update files";
-        }
+		// Remove parenthetical explanations like "(because...)" or "(since...)"
+		int parenStart = result.indexOf(" (");
+		if (parenStart > 5) {
+			result = result.substring(0, parenStart).trim();
+		}
 
-        return result;
-    }
+		// If still invalid, search for valid line in response
+		if (!isValidFormat(result)) {
+			String[] lines = response.split("\n");
+			for (String line : lines) {
+				line = line.trim().replace("`", "");
+				if (isValidFormat(line)) {
+					int paren = line.indexOf(" (");
+					if (paren > 5) {
+						line = line.substring(0, paren).trim();
+					}
+					return line;
+				}
+			}
+			return "chore: update files";
+		}
 
-    /**
-     * Check if message has valid conventional commit format.
-     */
-    private static boolean isValidFormat(String msg) {
-        if (msg == null || msg.length() < 8 || msg.length() > 100)
-            return false;
+		return result;
+	}
 
-        String lower = msg.toLowerCase();
-        String[] types = { "feat:", "fix:", "docs:", "style:", "refactor:",
-                "test:", "chore:", "build:", "ci:", "perf:" };
+	/**
+	 * Check if message has valid conventional commit format.
+	 */
+	private static boolean isValidFormat(String msg) {
+		if (msg == null || msg.length() < 8 || msg.length() > 100) {
+			return false;
+		}
 
-        for (String type : types) {
-            if (lower.startsWith(type))
-                return true;
-        }
+		String lower = msg.toLowerCase();
+		String[] types = { "feat:", "fix:", "docs:", "style:", "refactor:", "test:", "chore:", "build:", "ci:",
+				"perf:" };
 
-        // Also check with scope: feat(scope):
-        if (lower.matches("^(feat|fix|docs|style|refactor|test|chore|build|ci|perf)\\([^)]+\\):.*")) {
-            return true;
-        }
+		for (String type : types) {
+			if (lower.startsWith(type)) {
+				return true;
+			}
+		}
 
-        return false;
-    }
+		// Also check with scope: feat(scope):
+		if (lower.matches("^(feat|fix|docs|style|refactor|test|chore|build|ci|perf)\\([^)]+\\):.*")) {
+			return true;
+		}
 
-    /**
-     * Generate async and call the callback with result.
-     */
-    public static void generateAsync(String diff, java.util.function.Consumer<String> callback) {
-        new Thread(() -> {
-            String message = generate(diff);
-            callback.accept(message);
-        }, "EclipseLlama-CommitGen").start();
-    }
+		return false;
+	}
+
+	/**
+	 * Generate async and call the callback with result.
+	 */
+	public static void generateAsync(String diff, java.util.function.Consumer<String> callback) {
+		new Thread(() -> {
+			String message = generate(diff);
+			callback.accept(message);
+		}, "EclipseLlama-CommitGen").start();
+	}
 }

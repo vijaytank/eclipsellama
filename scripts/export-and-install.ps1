@@ -3,7 +3,7 @@
 # Usage: .\scripts\export-and-install.ps1 [eclipse-path]
 
 param(
-    [string]$EclipsePath = "C:\Program Files\Eclipse",
+    [string]$EclipsePath = $(if ($env:ECLIPSE_HOME) { $env:ECLIPSE_HOME } else { "" }),
     [string]$ExportDir = "$PSScriptRoot\..\export"
 )
 
@@ -61,35 +61,46 @@ else {
 Write-Host ""
 Write-Host "--- Step 4: Locate Eclipse ---"
 
-$DropinsPath = Join-Path $EclipsePath "dropins"
-
-if (-not (Test-Path $EclipsePath)) {
-    Write-Host "  Eclipse not found at: $EclipsePath"
+if ([string]::IsNullOrWhiteSpace($EclipsePath) -or -not (Test-Path $EclipsePath)) {
+    if (-not [string]::IsNullOrWhiteSpace($EclipsePath)) {
+        Write-Host "  Eclipse not found at: $EclipsePath"
+    }
     Write-Host "  Looking in common locations..."
-    
-    $CommonPaths = @(
-        "C:\Users\vijay\eclipse\jee-2025-06\eclipse",
-        "C:\Program Files\Eclipse",
-        "C:\eclipse",
-        "E:\eclipse",
-        "$env:USERPROFILE\eclipse"
-    )
-    
+
+    $CommonPaths = @()
+    $EclipseCmd = Get-Command eclipse -ErrorAction SilentlyContinue
+    if ($EclipseCmd) {
+        $CommonPaths += Split-Path -Parent $EclipseCmd.Source
+    }
+    $UserEclipseDir = Join-Path $env:USERPROFILE "eclipse"
+    if (Test-Path $UserEclipseDir) {
+        $CommonPaths += Get-ChildItem -Path $UserEclipseDir -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { Join-Path $_.FullName "eclipse" }
+        $CommonPaths += $UserEclipseDir
+    }
+    if ($env:ProgramFiles) {
+        $CommonPaths += Join-Path $env:ProgramFiles "Eclipse"
+    }
+    if ($env:LOCALAPPDATA) {
+        $CommonPaths += Join-Path $env:LOCALAPPDATA "Programs\Eclipse"
+    }
+
     foreach ($path in $CommonPaths) {
-        if (Test-Path $path) {
+        if ($path -and (Test-Path $path)) {
             $EclipsePath = $path
-            $DropinsPath = Join-Path $EclipsePath "dropins"
             Write-Host "  Found Eclipse at: $EclipsePath"
             break
         }
     }
 }
 
-if (-not (Test-Path $EclipsePath)) {
+if ([string]::IsNullOrWhiteSpace($EclipsePath) -or -not (Test-Path $EclipsePath)) {
     Write-Host "  ERROR: Could not find Eclipse installation"
-    Write-Host "  Please specify path: .\export-and-install.ps1 'C:\path\to\eclipse'"
+    Write-Host "  Please specify path: .\export-and-install.ps1 '<path-to-eclipse>'"
     exit 1
 }
+
+$DropinsPath = Join-Path $EclipsePath "dropins"
 
 # Step 5: Install plugin
 Write-Host ""

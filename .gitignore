@@ -15,6 +15,10 @@ export/
 !lib/*.jar
 !docs/updatesite/**/*.jar
 
+# Extracted library artifacts
+ch/
+org/
+
 # OS files
 .DS_Store
 Thumbs.db
@@ -23,3 +27,10 @@ Thumbs.db
 *.log
 
 .metadata/
+
+.superbrain
+
+# Build script temporary artifacts
+scripts/javac_cp.txt
+scripts/sources.txt
+scripts/tests.txt

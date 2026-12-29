@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Generate Eclipse p2 update site metadata (content.jar, artifacts.jar)
-for EclipseLlama v2.1.0
+for EclipseLlama v2.1.1
 """
 import argparse
 import os
@@ -14,8 +14,8 @@ UPDATESITE = os.path.join(REPO_ROOT, "docs", "updatesite")
 PLUGINS = os.path.join(UPDATESITE, "plugins")
 FEATURES = os.path.join(UPDATESITE, "features")
 
-PLUGIN_JAR = os.path.join(PLUGINS, "com.eclipsellama.plugin_2.1.0.jar")
-FEATURE_JAR = os.path.join(FEATURES, "com.eclipsellama.feature_2.1.0.jar")
+PLUGIN_JAR = os.path.join(PLUGINS, "com.eclipsellama.plugin_2.1.1.jar")
+FEATURE_JAR = os.path.join(FEATURES, "com.eclipsellama.feature_2.1.1.jar")
 
 def run(cmd, cwd=None):
     print(f"$ {cmd}")

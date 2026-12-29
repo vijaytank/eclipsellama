@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<plugin>
-
+<plugin id="com.eclipsellama.plugin" name="EclipseLlama" version="2.1.1">
   <!-- 🦙 EclipseLlama Perspective -->
   <extension point="org.eclipse.ui.perspectives">
     <perspective
@@ -37,60 +36,76 @@
   </extension>
 
   <!-- 🦙 Preferences Page -->
-  <extension point="org.eclipse.ui.preferencePages">
-    <page
-      id="com.eclipsellama.plugin.preferences"
-      name="EclipseLlama"
-      icon="icons/setting.png"
-      class="com.eclipsellama.plugin.preferences.EclipseLlamaPreferencePage"/>
-  </extension>
+    <extension point="org.eclipse.ui.preferencePages">
+      <page
+        id="com.eclipsellama.plugin.preferences"
+        name="EclipseLlama"
+        icon="icons/setting.png"
+        class="com.eclipsellama.plugin.preferences.EclipseLlamaPreferencePage"/>
+      <!-- NEW MCP PREFERENCE PAGE -->
+      <page
+        id="com.eclipsellama.plugin.preferences.mcp"
+        name="MCP Servers"
+        class="com.eclipsellama.plugin.preferences.McpPreferencePage"
+        icon="icons/setting.png"/>
+    </extension>
 
   <!-- 🦙 Commands -->
   <extension point="org.eclipse.ui.commands">
-    <category
-      id="com.eclipsellama.plugin.category"
-      name="EclipseLlama"/>
-    
-    <!-- Open Chat -->
+    <category id="com.eclipsellama.plugin.category" name="EclipseLlama"/>
+
+    <!-- Existing commands (unchanged) -->
     <command
       id="com.eclipsellama.plugin.command.openChat"
       name="Open EclipseLlama Chat"
       description="Open the EclipseLlama chat view"
       categoryId="com.eclipsellama.plugin.category"/>
-    
-    <!-- Explain Code -->
     <command
       id="com.eclipsellama.plugin.command.explainCode"
       name="Explain Code"
       description="Explain selected code with AI"
       categoryId="com.eclipsellama.plugin.category"/>
-    
-    <!-- Fix Code -->
     <command
       id="com.eclipsellama.plugin.command.fixCode"
       name="Fix Code"
       description="Suggest fixes for selected code"
       categoryId="com.eclipsellama.plugin.category"/>
-    
-    <!-- Generate Tests -->
     <command
       id="com.eclipsellama.plugin.command.generateTests"
       name="Generate Tests"
       description="Generate unit tests for selected code"
       categoryId="com.eclipsellama.plugin.category"/>
-    
-    <!-- Document Code -->
     <command
       id="com.eclipsellama.plugin.command.documentCode"
       name="Add Documentation"
       description="Generate Javadoc for selected code"
       categoryId="com.eclipsellama.plugin.category"/>
-    
-    <!-- Generate Commit Message -->
     <command
       id="com.eclipsellama.plugin.command.generateCommit"
       name="Generate Commit Message"
       description="Generate AI commit message from git diff"
+      categoryId="com.eclipsellama.plugin.category"/>
+    <command
+      id="com.eclipsellama.plugin.command.refactorCode"
+      name="Refactor Code"
+      description="Refactor selected code with AI"
+      categoryId="com.eclipsellama.plugin.category"/>
+    <command
+      id="com.eclipsellama.plugin.command.reviewCode"
+      name="Review Code"
+      description="Review selected code with AI"
+      categoryId="com.eclipsellama.plugin.category"/>
+    <command
+      id="com.eclipsellama.plugin.command.convertCode"
+      name="Convert Code"
+      description="Convert selected code with AI"
+      categoryId="com.eclipsellama.plugin.category"/>
+
+    <!-- NEW COMMAND: Open MCP -->
+    <command
+      id="com.eclipsellama.plugin.command.openMcp"
+      name="Open MCP Server"
+      description="Open an MCP server configuration"
       categoryId="com.eclipsellama.plugin.category"/>
   </extension>
 
@@ -114,6 +129,20 @@
     <handler
       commandId="com.eclipsellama.plugin.command.generateCommit"
       class="com.eclipsellama.plugin.handlers.GenerateCommitHandler"/>
+    <handler
+      commandId="com.eclipsellama.plugin.command.refactorCode"
+      class="com.eclipsellama.plugin.handlers.RefactorCodeHandler"/>
+    <handler
+      commandId="com.eclipsellama.plugin.command.reviewCode"
+      class="com.eclipsellama.plugin.handlers.ReviewCodeHandler"/>
+    <handler
+      commandId="com.eclipsellama.plugin.command.convertCode"
+      class="com.eclipsellama.plugin.handlers.ConvertCodeHandler"/>
+
+    <!-- NEW HANDLER: Open MCP -->
+    <handler
+      commandId="com.eclipsellama.plugin.command.openMcp"
+      class="com.eclipsellama.plugin.handlers.OpenMcpHandler"/>
   </extension>
 
   <!-- 🦙 Context Menu for Java Editor -->
@@ -125,7 +154,7 @@
         label="EclipseLlama Chat"
         icon="icons/chat.png"/>
     </menuContribution>
-    
+
     <!-- Universal Popup Menu - Works Everywhere -->
     <menuContribution locationURI="popup:org.eclipse.ui.popup.any?after=additions">
       <menu
@@ -147,6 +176,18 @@
         <command
           commandId="com.eclipsellama.plugin.command.documentCode"
           label="Add Documentation"
+          style="push"/>
+        <command
+          commandId="com.eclipsellama.plugin.command.refactorCode"
+          label="Refactor This Code"
+          style="push"/>
+        <command
+          commandId="com.eclipsellama.plugin.command.reviewCode"
+          label="Review This Code"
+          style="push"/>
+        <command
+          commandId="com.eclipsellama.plugin.command.convertCode"
+          label="Convert This Code"
           style="push"/>
         <separator name="separator1"/>
         <command
@@ -187,5 +228,4 @@
       <partition type="__dftl_partition_content_type"/>
     </proposalComputer>
   </extension>
-
 </plugin>

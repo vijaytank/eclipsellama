@@ -107,6 +107,19 @@ public final class OllamaJsonHelper {
 	}
 
 	/**
+	 * Baut ein Chat-Request Payload für Ollama mit Options (Temperatur / Max Tokens).
+	 */
+	public static String buildChatRequest(String model, JSONArray messages, boolean stream, float temperature,
+			int maxTokens) {
+		JSONObject request = new JSONObject();
+		request.put("model", model);
+		request.put("messages", messages);
+		request.put("stream", stream);
+		request.put("options", buildOptions(temperature, maxTokens));
+		return request.toString();
+	}
+
+	/**
 	 * Baut ein Generate-Request Payload für Ollama.
 	 */
 	public static String buildGenerateRequest(String model, String prompt, boolean stream) {
@@ -115,5 +128,27 @@ public final class OllamaJsonHelper {
 		request.put("prompt", prompt);
 		request.put("stream", stream);
 		return request.toString();
+	}
+
+	/**
+	 * Baut ein Generate-Request Payload für Ollama mit Options (Temperatur / Max Tokens).
+	 */
+	public static String buildGenerateRequest(String model, String prompt, boolean stream, float temperature,
+			int maxTokens) {
+		JSONObject request = new JSONObject();
+		request.put("model", model);
+		request.put("prompt", prompt);
+		request.put("stream", stream);
+		request.put("options", buildOptions(temperature, maxTokens));
+		return request.toString();
+	}
+
+	private static JSONObject buildOptions(float temperature, int maxTokens) {
+		JSONObject options = new JSONObject();
+		options.put("temperature", temperature);
+		if (maxTokens > 0) {
+			options.put("num_predict", maxTokens);
+		}
+		return options;
 	}
 }

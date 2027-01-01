@@ -25,21 +25,24 @@ public class CommitMessageGenerator {
 			return "chore: update files";
 		}
 
-		// Truncate very long diffs
-		String truncatedDiff = diff.length() > 3000 ? diff.substring(0, 3000) + "\n..." : diff;
+		// Summarize multi-file diffs fairly within budget so later files aren't dropped
+		String truncatedDiff = summarizeDiff(diff, EclipseLlamaPreferences.getMaxDiffChars());
 
 		// Sanitize user-controlled diff content before it reaches the LLM prompt
-		// (defense against prompt injection embedded in code changes).
-		String sanitizedDiff = PromptSanitizer.sanitizeUserInput(truncatedDiff);
+		// while preserving line structure for diff hunks.
+		String sanitizedDiff = PromptSanitizer.sanitizeMultilineInput(truncatedDiff);
 
-		// Simple prompt
-		String prompt = "Git commit message for this diff (format: type: description):\n\n" + sanitizedDiff
-				+ "\n\nCommit message:";
+		String promptTemplate = EclipseLlamaPreferences.getCommitPrompt();
+		String prompt = promptTemplate + "\n\n" + sanitizedDiff + "\n\nCommit message:";
 
 		try {
 			lastModel = EclipseLlamaPreferences.getModel();
 			String result = ClientProvider.getClient().generate(prompt, lastModel);
 			lastRawResponse = result;
+
+			if (result != null && result.startsWith("Error:")) {
+				return result;
+			}
 
 			// Clean up the response
 			result = cleanResponse(result);
@@ -48,8 +51,63 @@ public class CommitMessageGenerator {
 
 		} catch (Exception e) {
 			lastRawResponse = "ERROR: " + e.getMessage();
-			return "chore: update files";
+			return "Error: " + e.getMessage();
 		}
+	}
+
+	/**
+	 * Summarizes a git diff within {@code maxChars}, preserving a list of all
+	 * changed files and allocating a balanced budget across every file section.
+	 */
+	public static String summarizeDiff(String diff, int maxChars) {
+		if (diff == null || diff.length() <= maxChars) {
+			return diff;
+		}
+		String[] rawSections = diff.split("(?m)^(?=diff --git )");
+		java.util.List<String> sections = new java.util.ArrayList<>();
+		java.util.List<String> files = new java.util.ArrayList<>();
+		for (String s : rawSections) {
+			if (s.isBlank()) {
+				continue;
+			}
+			sections.add(s);
+			files.add(extractFileName(s));
+		}
+		if (sections.size() <= 1) {
+			return diff.substring(0, maxChars) + "\n... (truncated)";
+		}
+
+		StringBuilder sb = new StringBuilder();
+		sb.append("Changed files (").append(files.size()).append("): ").append(String.join(", ", files))
+				.append("\n\n");
+
+		int remaining = Math.max(500, maxChars - sb.length());
+		int perFileBudget = Math.max(200, remaining / sections.size());
+		for (String section : sections) {
+			if (sb.length() >= maxChars) {
+				break;
+			}
+			int allowed = Math.min(perFileBudget, maxChars - sb.length());
+			if (section.length() <= allowed) {
+				sb.append(section);
+				if (!section.endsWith("\n")) {
+					sb.append('\n');
+				}
+			} else {
+				sb.append(section, 0, allowed).append("\n... (truncated)\n");
+			}
+		}
+		return sb.toString();
+	}
+
+	private static String extractFileName(String section) {
+		int nl = section.indexOf('\n');
+		String firstLine = (nl > 0 ? section.substring(0, nl) : section).trim();
+		int bIdx = firstLine.lastIndexOf(" b/");
+		if (bIdx >= 0) {
+			return firstLine.substring(bIdx + 3).trim();
+		}
+		return firstLine;
 	}
 
 	/**

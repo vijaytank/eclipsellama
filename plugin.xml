@@ -18,18 +18,6 @@
       id="com.eclipsellama.plugin.view.chat"/>
   </extension>
 
-  <!-- 🦙 Place Chat View on Left in Perspective -->
-  <extension point="org.eclipse.ui.perspectiveExtensions">
-    <perspectiveExtension targetID="com.eclipsellama.plugin.perspective">
-      <view
-        id="com.eclipsellama.plugin.view.chat"
-        relative="org.eclipse.ui.editors"
-        relationship="left"
-        visible="true"
-        ratio="0.25"/>
-    </perspectiveExtension>
-  </extension>
-
   <!-- 🦙 First-Time Setup -->
   <extension point="org.eclipse.ui.startup">
     <startup class="com.eclipsellama.plugin.setup.SetupLauncher"/>
@@ -224,7 +212,7 @@
       id="com.eclipsellama.plugin.completion"
       name="EclipseLlama Completion"
       class="com.eclipsellama.plugin.completion.EclipseLlamaProposalComputer"
-      activate="true">
+      activate="false">
       <partition type="__dftl_partition_content_type"/>
     </proposalComputer>
   </extension>

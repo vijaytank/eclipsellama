@@ -35,23 +35,49 @@ public final class EclipseLlamaPreferences {
 	private static final String KEY_SEARCH_MODE = "search.mode";
 	private static final String KEY_TLS_ENFORCE = "security.tls.enforce";
 	private static final String KEY_TLS_TRUSTSTORE_PATH = "security.tls.truststore.path";
+	private static final String KEY_MAX_TOKENS = "llm.maxTokens";
+	private static final String KEY_TEMPERATURE = "llm.temperature";
+	private static final String KEY_CONNECT_TIMEOUT_MS = "llm.connectTimeoutMs";
+	private static final String KEY_RETRY_BACKOFF_MS = "llm.retryBackoffMs";
+	private static final String KEY_MAX_CONTEXT_MESSAGES = "chat.maxContextMessages";
+	private static final String KEY_MAX_CONTEXT_CHARS = "chat.maxContextChars";
+	private static final String KEY_MAX_EDITOR_CONTEXT_CHARS = "chat.maxEditorContextChars";
+	private static final String KEY_MAX_DIFF_CHARS = "git.maxDiffChars";
+	private static final String KEY_COMPLETION_MIN_PREFIX = "completion.minPrefixLength";
+	private static final String KEY_COMPLETION_CACHE_SIZE = "completion.cacheSize";
+	private static final String KEY_COMPLETION_DEBOUNCE_MS = "completion.debounceMs";
+	private static final String KEY_HISTORY_MAX_MESSAGES = "chat.historyMaxMessages";
+	private static final String KEY_RECOMMENDED_MODELS = "models.recommended";
 
 	// Defaults
-	private static final String DEFAULT_ENDPOINT = "http://localhost:11434";
-	private static final String DEFAULT_MODEL = "codellama";
-	private static final int DEFAULT_TIMEOUT_SECONDS = 60;
-	private static final int DEFAULT_RETRY_ATTEMPTS = 3;
+	public static final String DEFAULT_ENDPOINT = "http://localhost:11434";
+	public static final String DEFAULT_MODEL = "codellama";
+	public static final int DEFAULT_TIMEOUT_SECONDS = 60;
+	public static final int DEFAULT_RETRY_ATTEMPTS = 3;
 	private static final int MIN_TIMEOUT_SECONDS = 10;
 	private static final int MAX_TIMEOUT_SECONDS = 300;
 	private static final int MIN_RETRY_ATTEMPTS = 1;
 	private static final int MAX_RETRY_ATTEMPTS = 5;
-	private static final String DEFAULT_SEARCH_PROVIDER = "builtin";
-	private static final int DEFAULT_SEARCH_MAX_RESULTS = 5;
-	private static final boolean DEFAULT_SEARCH_FALLBACK_TO_BUILTIN = true;
-	private static final String DEFAULT_SEARCH_MODE = "smart";
-	private static final String DEFAULT_SEARXNG_ENDPOINT = "";
-	private static final String DEFAULT_COMMIT_PROMPT = "Generate a concise Conventional Commit message for the following Git diff. "
+	public static final String DEFAULT_SEARCH_PROVIDER = "builtin";
+	public static final int DEFAULT_SEARCH_MAX_RESULTS = 5;
+	public static final boolean DEFAULT_SEARCH_FALLBACK_TO_BUILTIN = true;
+	public static final String DEFAULT_SEARCH_MODE = "smart";
+	public static final String DEFAULT_SEARXNG_ENDPOINT = "";
+	public static final String DEFAULT_COMMIT_PROMPT = "Generate a concise Conventional Commit message for the following Git diff. "
 			+ "Format: type(scope): description\\n\\n[optional body]";
+	public static final int DEFAULT_MAX_TOKENS = 0; // 0 = model/server default
+	public static final float DEFAULT_TEMPERATURE = 0.7f;
+	public static final int DEFAULT_CONNECT_TIMEOUT_MS = 10000;
+	public static final int DEFAULT_RETRY_BACKOFF_MS = 500;
+	public static final int DEFAULT_MAX_CONTEXT_MESSAGES = 10;
+	public static final int DEFAULT_MAX_CONTEXT_CHARS = 12000;
+	public static final int DEFAULT_MAX_EDITOR_CONTEXT_CHARS = 6000;
+	public static final int DEFAULT_MAX_DIFF_CHARS = 12000;
+	public static final int DEFAULT_COMPLETION_MIN_PREFIX = 3;
+	public static final int DEFAULT_COMPLETION_CACHE_SIZE = 64;
+	public static final int DEFAULT_COMPLETION_DEBOUNCE_MS = 1000;
+	public static final int DEFAULT_HISTORY_MAX_MESSAGES = 200;
+	private static final String DEFAULT_RECOMMENDED_MODELS = "codellama,codellama:7b,codellama:13b,deepseek-coder,deepseek-coder:6.7b,qwen2.5-coder,starcoder2";
 
 	private static Properties properties;
 	private static boolean loaded = false;
@@ -104,6 +130,19 @@ public final class EclipseLlamaPreferences {
 		properties.setProperty(KEY_SEARCH_MODE, DEFAULT_SEARCH_MODE);
 		properties.setProperty(KEY_TLS_ENFORCE, "false");
 		properties.setProperty(KEY_TLS_TRUSTSTORE_PATH, "");
+		properties.setProperty(KEY_MAX_TOKENS, String.valueOf(DEFAULT_MAX_TOKENS));
+		properties.setProperty(KEY_TEMPERATURE, String.valueOf(DEFAULT_TEMPERATURE));
+		properties.setProperty(KEY_CONNECT_TIMEOUT_MS, String.valueOf(DEFAULT_CONNECT_TIMEOUT_MS));
+		properties.setProperty(KEY_RETRY_BACKOFF_MS, String.valueOf(DEFAULT_RETRY_BACKOFF_MS));
+		properties.setProperty(KEY_MAX_CONTEXT_MESSAGES, String.valueOf(DEFAULT_MAX_CONTEXT_MESSAGES));
+		properties.setProperty(KEY_MAX_CONTEXT_CHARS, String.valueOf(DEFAULT_MAX_CONTEXT_CHARS));
+		properties.setProperty(KEY_MAX_EDITOR_CONTEXT_CHARS, String.valueOf(DEFAULT_MAX_EDITOR_CONTEXT_CHARS));
+		properties.setProperty(KEY_MAX_DIFF_CHARS, String.valueOf(DEFAULT_MAX_DIFF_CHARS));
+		properties.setProperty(KEY_COMPLETION_MIN_PREFIX, String.valueOf(DEFAULT_COMPLETION_MIN_PREFIX));
+		properties.setProperty(KEY_COMPLETION_CACHE_SIZE, String.valueOf(DEFAULT_COMPLETION_CACHE_SIZE));
+		properties.setProperty(KEY_COMPLETION_DEBOUNCE_MS, String.valueOf(DEFAULT_COMPLETION_DEBOUNCE_MS));
+		properties.setProperty(KEY_HISTORY_MAX_MESSAGES, String.valueOf(DEFAULT_HISTORY_MAX_MESSAGES));
+		properties.setProperty(KEY_RECOMMENDED_MODELS, DEFAULT_RECOMMENDED_MODELS);
 
 		// Load from file if exists
 		Path configFile = getConfigFile();
@@ -228,11 +267,16 @@ public final class EclipseLlamaPreferences {
 	}
 
 	/**
-	 * Get recommended code models.
+	 * Get recommended code models (configurable via {@code models.recommended}).
 	 */
 	public static String[] getRecommendedCodeModels() {
-		return new String[] { "codellama", "codellama:7b", "codellama:13b", "deepseek-coder", "deepseek-coder:6.7b",
-				"qwen2.5-coder", "starcoder2" };
+		load();
+		String raw = properties.getProperty(KEY_RECOMMENDED_MODELS, DEFAULT_RECOMMENDED_MODELS);
+		if (raw == null || raw.isBlank()) {
+			raw = DEFAULT_RECOMMENDED_MODELS;
+		}
+		return java.util.Arrays.stream(raw.split(",")).map(String::trim).filter(s -> !s.isEmpty())
+				.toArray(String[]::new);
 	}
 
 	/**
@@ -440,5 +484,169 @@ public final class EclipseLlamaPreferences {
 	public static void setTlsTruststorePath(String path) {
 		load();
 		properties.setProperty(KEY_TLS_TRUSTSTORE_PATH, (path == null || path.isBlank()) ? "" : path.trim());
+	}
+
+	/** Max output tokens (0 = omit from payload so model/server uses its default). */
+	public static int getMaxTokens() {
+		load();
+		return clamp(parseInt(properties.getProperty(KEY_MAX_TOKENS, String.valueOf(DEFAULT_MAX_TOKENS)),
+				DEFAULT_MAX_TOKENS), 0, 131072);
+	}
+
+	public static void setMaxTokens(int maxTokens) {
+		load();
+		properties.setProperty(KEY_MAX_TOKENS, String.valueOf(clamp(maxTokens, 0, 131072)));
+	}
+
+	/** Sampling temperature (0.0 to 2.0). */
+	public static float getTemperature() {
+		load();
+		try {
+			float val = Float.parseFloat(
+					properties.getProperty(KEY_TEMPERATURE, String.valueOf(DEFAULT_TEMPERATURE)).trim());
+			return Math.max(0.0f, Math.min(2.0f, val));
+		} catch (Exception e) {
+			return DEFAULT_TEMPERATURE;
+		}
+	}
+
+	public static void setTemperature(float temperature) {
+		load();
+		float clamped = Math.max(0.0f, Math.min(2.0f, temperature));
+		properties.setProperty(KEY_TEMPERATURE, String.valueOf(clamped));
+	}
+
+	public static int getConnectTimeoutMs() {
+		load();
+		return clamp(parseInt(properties.getProperty(KEY_CONNECT_TIMEOUT_MS, String.valueOf(DEFAULT_CONNECT_TIMEOUT_MS)),
+				DEFAULT_CONNECT_TIMEOUT_MS), 1000, 60000);
+	}
+
+	public static void setConnectTimeoutMs(int ms) {
+		load();
+		properties.setProperty(KEY_CONNECT_TIMEOUT_MS, String.valueOf(clamp(ms, 1000, 60000)));
+	}
+
+	public static int getRetryBackoffMs() {
+		load();
+		return clamp(parseInt(properties.getProperty(KEY_RETRY_BACKOFF_MS, String.valueOf(DEFAULT_RETRY_BACKOFF_MS)),
+				DEFAULT_RETRY_BACKOFF_MS), 100, 5000);
+	}
+
+	public static void setRetryBackoffMs(int ms) {
+		load();
+		properties.setProperty(KEY_RETRY_BACKOFF_MS, String.valueOf(clamp(ms, 100, 5000)));
+	}
+
+	public static int getMaxContextMessages() {
+		load();
+		return clamp(parseInt(
+				properties.getProperty(KEY_MAX_CONTEXT_MESSAGES, String.valueOf(DEFAULT_MAX_CONTEXT_MESSAGES)),
+				DEFAULT_MAX_CONTEXT_MESSAGES), 1, 100);
+	}
+
+	public static void setMaxContextMessages(int count) {
+		load();
+		properties.setProperty(KEY_MAX_CONTEXT_MESSAGES, String.valueOf(clamp(count, 1, 100)));
+	}
+
+	public static int getMaxContextChars() {
+		load();
+		return clamp(parseInt(properties.getProperty(KEY_MAX_CONTEXT_CHARS, String.valueOf(DEFAULT_MAX_CONTEXT_CHARS)),
+				DEFAULT_MAX_CONTEXT_CHARS), 1000, 200000);
+	}
+
+	public static void setMaxContextChars(int chars) {
+		load();
+		properties.setProperty(KEY_MAX_CONTEXT_CHARS, String.valueOf(clamp(chars, 1000, 200000)));
+	}
+
+	public static int getMaxEditorContextChars() {
+		load();
+		return clamp(parseInt(
+				properties.getProperty(KEY_MAX_EDITOR_CONTEXT_CHARS, String.valueOf(DEFAULT_MAX_EDITOR_CONTEXT_CHARS)),
+				DEFAULT_MAX_EDITOR_CONTEXT_CHARS), 500, 100000);
+	}
+
+	public static void setMaxEditorContextChars(int chars) {
+		load();
+		properties.setProperty(KEY_MAX_EDITOR_CONTEXT_CHARS, String.valueOf(clamp(chars, 500, 100000)));
+	}
+
+	public static int getMaxDiffChars() {
+		load();
+		return clamp(parseInt(properties.getProperty(KEY_MAX_DIFF_CHARS, String.valueOf(DEFAULT_MAX_DIFF_CHARS)),
+				DEFAULT_MAX_DIFF_CHARS), 1000, 200000);
+	}
+
+	public static void setMaxDiffChars(int chars) {
+		load();
+		properties.setProperty(KEY_MAX_DIFF_CHARS, String.valueOf(clamp(chars, 1000, 200000)));
+	}
+
+	public static int getCompletionMinPrefixLength() {
+		load();
+		return clamp(parseInt(
+				properties.getProperty(KEY_COMPLETION_MIN_PREFIX, String.valueOf(DEFAULT_COMPLETION_MIN_PREFIX)),
+				DEFAULT_COMPLETION_MIN_PREFIX), 1, 20);
+	}
+
+	public static void setCompletionMinPrefixLength(int len) {
+		load();
+		properties.setProperty(KEY_COMPLETION_MIN_PREFIX, String.valueOf(clamp(len, 1, 20)));
+	}
+
+	public static int getCompletionCacheSize() {
+		load();
+		return clamp(parseInt(
+				properties.getProperty(KEY_COMPLETION_CACHE_SIZE, String.valueOf(DEFAULT_COMPLETION_CACHE_SIZE)),
+				DEFAULT_COMPLETION_CACHE_SIZE), 8, 512);
+	}
+
+	public static void setCompletionCacheSize(int size) {
+		load();
+		properties.setProperty(KEY_COMPLETION_CACHE_SIZE, String.valueOf(clamp(size, 8, 512)));
+	}
+
+	public static int getCompletionDebounceMs() {
+		load();
+		return clamp(parseInt(
+				properties.getProperty(KEY_COMPLETION_DEBOUNCE_MS, String.valueOf(DEFAULT_COMPLETION_DEBOUNCE_MS)),
+				DEFAULT_COMPLETION_DEBOUNCE_MS), 100, 10000);
+	}
+
+	public static void setCompletionDebounceMs(int ms) {
+		load();
+		properties.setProperty(KEY_COMPLETION_DEBOUNCE_MS, String.valueOf(clamp(ms, 100, 10000)));
+	}
+
+	public static int getHistoryMaxMessages() {
+		load();
+		return clamp(parseInt(
+				properties.getProperty(KEY_HISTORY_MAX_MESSAGES, String.valueOf(DEFAULT_HISTORY_MAX_MESSAGES)),
+				DEFAULT_HISTORY_MAX_MESSAGES), 10, 2000);
+	}
+
+	public static void setHistoryMaxMessages(int count) {
+		load();
+		properties.setProperty(KEY_HISTORY_MAX_MESSAGES, String.valueOf(clamp(count, 10, 2000)));
+	}
+
+	/** Reads an optional per-task model override (e.g. {@code eclipsellama.model.fix}). */
+	public static String getRawProperty(String key) {
+		load();
+		return key == null ? "" : properties.getProperty(key, "");
+	}
+
+	public static void setRawProperty(String key, String value) {
+		if (key == null || key.isBlank()) {
+			return;
+		}
+		load();
+		if (value == null || value.isBlank()) {
+			properties.remove(key);
+		} else {
+			properties.setProperty(key, value.trim());
+		}
 	}
 }

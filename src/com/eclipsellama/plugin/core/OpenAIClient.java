@@ -18,30 +18,29 @@ import org.json.JSONArray;
 import com.eclipsellama.plugin.api.LlmException;
 import com.eclipsellama.plugin.api.RetryPolicy;
 import com.eclipsellama.plugin.preferences.EclipseLlamaPreferences;
+import com.eclipsellama.plugin.security.TlsPolicy;
 
 public class OpenAIClient implements LLMClient {
-
-	private static final long INITIAL_BACKOFF_MS = 500;
 
 	public OpenAIClient() {
 		// Constructor
 	}
 
 	private int getConnectTimeoutMs() {
-		return 10000; // 10s connect timeout
+		return EclipseLlamaPreferences.getConnectTimeoutMs();
 	}
 
 	private int getReadTimeoutMs() {
-		int configured = EclipseLlamaPreferences.getTimeoutSeconds();
-		return Math.max(60000, configured * 1000); // at least 60s for inference
+		return EclipseLlamaPreferences.getTimeoutSeconds() * 1000;
 	}
 
 	private int getQuickReadTimeoutMs() {
-		return 10000; // 10s for metadata & reachability checks
+		return EclipseLlamaPreferences.getConnectTimeoutMs();
 	}
 
 	private RetryPolicy retryPolicy() {
-		return new RetryPolicy(EclipseLlamaPreferences.getRetryAttempts(), INITIAL_BACKOFF_MS);
+		return new RetryPolicy(EclipseLlamaPreferences.getRetryAttempts(),
+				EclipseLlamaPreferences.getRetryBackoffMs());
 	}
 
 	private String getEndpoint() {
@@ -52,13 +51,24 @@ public class OpenAIClient implements LLMClient {
 		return EclipseLlamaPreferences.getApiKey();
 	}
 
+	private void applyAuthHeader(HttpURLConnection conn, URL url) throws IOException {
+		String key = getApiKey();
+		if (key != null && !key.isBlank()) {
+			conn.setRequestProperty("Authorization", "Bearer " + key);
+			return;
+		}
+		if (!TlsPolicy.isLocalHostOrPrivate(url.getHost())) {
+			throw new IOException("API key is required for remote endpoint: " + url.getHost());
+		}
+	}
+
 	@Override
 	public boolean isServerReachable() {
 		try {
 			URL url = java.net.URI.create(getEndpoint() + "/models").toURL();
 			HttpURLConnection conn = (HttpURLConnection) url.openConnection();
 			conn.setRequestMethod("GET");
-			conn.setRequestProperty("Authorization", "Bearer " + getApiKey());
+			applyAuthHeader(conn, url);
 			conn.setConnectTimeout(getConnectTimeoutMs());
 			conn.setReadTimeout(getQuickReadTimeoutMs());
 			try {
@@ -91,7 +101,7 @@ public class OpenAIClient implements LLMClient {
 		URL url = java.net.URI.create(getEndpoint() + "/models").toURL();
 		HttpURLConnection conn = (HttpURLConnection) url.openConnection();
 		conn.setRequestMethod("GET");
-		conn.setRequestProperty("Authorization", "Bearer " + getApiKey());
+		applyAuthHeader(conn, url);
 		conn.setConnectTimeout(getConnectTimeoutMs());
 		conn.setReadTimeout(getQuickReadTimeoutMs());
 		try {
@@ -108,7 +118,7 @@ public class OpenAIClient implements LLMClient {
 
 	@Override
 	public String chat(String prompt, String model) {
-		return chat(prompt, model, 0.7f, 2048);
+		return chat(prompt, model, EclipseLlamaPreferences.getTemperature(), EclipseLlamaPreferences.getMaxTokens());
 	}
 
 	@Override
@@ -127,7 +137,8 @@ public class OpenAIClient implements LLMClient {
 	@Override
 	public void streamChat(List<ChatMessage> messages, String model, Consumer<String> onChunk,
 			Consumer<String> onComplete, Consumer<String> onError) {
-		streamChat(messages, model, 0.7f, 2048, onChunk, onComplete, onError);
+		streamChat(messages, model, EclipseLlamaPreferences.getTemperature(), EclipseLlamaPreferences.getMaxTokens(),
+				onChunk, onComplete, onError);
 	}
 
 	@Override
@@ -149,7 +160,7 @@ public class OpenAIClient implements LLMClient {
 				URL url = java.net.URI.create(getEndpoint() + "/chat/completions").toURL();
 				conn = (HttpURLConnection) url.openConnection();
 				conn.setRequestMethod("POST");
-				conn.setRequestProperty("Authorization", "Bearer " + getApiKey());
+				applyAuthHeader(conn, url);
 				conn.setRequestProperty("Content-Type", "application/json");
 				conn.setRequestProperty("Accept", "application/json");
 				conn.setConnectTimeout(getConnectTimeoutMs());
@@ -161,24 +172,37 @@ public class OpenAIClient implements LLMClient {
 					os.flush();
 				}
 
-				InputStream stream = (conn.getResponseCode() >= 400) ? conn.getErrorStream() : conn.getInputStream();
+				int status = conn.getResponseCode();
+				if (status >= 400) {
+					String errBody = readResponse(conn.getErrorStream());
+					final String error = "HTTP " + status + (errBody.isBlank() ? "" : ": " + errBody);
+					Display.getDefault().asyncExec(() -> onError.accept(error));
+					return;
+				}
 
+				StringBuilder reasoningFallback = new StringBuilder();
 				try (BufferedReader reader = new BufferedReader(
-						new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+						new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
 					String line;
 					while ((line = reader.readLine()) != null) {
 						String chunk = OpenAIJsonHelper.parseOpenAIChatChunk(line);
-						if (chunk != null) {
+						if (chunk != null && !chunk.isEmpty()) {
 							fullResponse.append(chunk);
 							final String c = chunk;
 							Display.getDefault().asyncExec(() -> onChunk.accept(c));
 						} else if (OpenAIJsonHelper.isOpenAIDone(line)) {
 							break;
+						} else {
+							String reasoning = OpenAIJsonHelper.parseOpenAIReasoningChunk(line);
+							if (reasoning != null && !reasoning.isEmpty()) {
+								reasoningFallback.append(reasoning);
+							}
 						}
 					}
 				}
 
-				final String result = fullResponse.toString();
+				final String result = fullResponse.length() > 0 ? fullResponse.toString()
+						: reasoningFallback.toString();
 				Display.getDefault().asyncExec(() -> onComplete.accept(result));
 
 			} catch (Exception e) {
@@ -195,7 +219,7 @@ public class OpenAIClient implements LLMClient {
 	@Override
 	public String generate(String prompt, String model) {
 		// Map generate to chat with single user message for OpenAI
-		return chat(prompt, model, 0.7f, 2048);
+		return chat(prompt, model, EclipseLlamaPreferences.getTemperature(), EclipseLlamaPreferences.getMaxTokens());
 	}
 
 	@Override
@@ -227,7 +251,7 @@ public class OpenAIClient implements LLMClient {
 		URL url = java.net.URI.create(endpoint).toURL();
 		HttpURLConnection conn = (HttpURLConnection) url.openConnection();
 		conn.setRequestMethod("POST");
-		conn.setRequestProperty("Authorization", "Bearer " + getApiKey());
+		applyAuthHeader(conn, url);
 		conn.setRequestProperty("Content-Type", "application/json");
 		conn.setRequestProperty("Accept", "application/json");
 		conn.setConnectTimeout(getConnectTimeoutMs());
@@ -239,8 +263,12 @@ public class OpenAIClient implements LLMClient {
 				os.write(payload.getBytes(StandardCharsets.UTF_8));
 				os.flush();
 			}
-			InputStream stream = (conn.getResponseCode() >= 400) ? conn.getErrorStream() : conn.getInputStream();
-			return readResponse(stream);
+			int status = conn.getResponseCode();
+			if (status >= 400) {
+				String errBody = readResponse(conn.getErrorStream());
+				throw new IOException("HTTP " + status + (errBody.isBlank() ? "" : ": " + errBody));
+			}
+			return readResponse(conn.getInputStream());
 		} finally {
 			conn.disconnect();
 		}

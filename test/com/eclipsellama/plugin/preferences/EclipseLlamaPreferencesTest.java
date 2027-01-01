@@ -86,4 +86,27 @@ public class EclipseLlamaPreferencesTest {
 		EclipseLlamaPreferences.setSearchMaxResults(0);
 		assertEquals(1, EclipseLlamaPreferences.getSearchMaxResults());
 	}
+
+	@Test
+	public void testDynamicInferenceAndContextDefaultsAndClamping() {
+		assertEquals(0, EclipseLlamaPreferences.getMaxTokens());
+		assertEquals(0.7f, EclipseLlamaPreferences.getTemperature(), 0.001f);
+		assertEquals(10, EclipseLlamaPreferences.getMaxContextMessages());
+		assertEquals(12000, EclipseLlamaPreferences.getMaxContextChars());
+		assertEquals(6000, EclipseLlamaPreferences.getMaxEditorContextChars());
+		assertEquals(12000, EclipseLlamaPreferences.getMaxDiffChars());
+
+		EclipseLlamaPreferences.setMaxTokens(-5);
+		assertEquals(0, EclipseLlamaPreferences.getMaxTokens());
+		EclipseLlamaPreferences.setMaxTokens(16384);
+		assertEquals(16384, EclipseLlamaPreferences.getMaxTokens());
+
+		EclipseLlamaPreferences.setTemperature(5.0f);
+		assertEquals(2.0f, EclipseLlamaPreferences.getTemperature(), 0.001f);
+
+		EclipseLlamaPreferences.setRawProperty("eclipsellama.model.fix", "deepseek-coder");
+		assertEquals("deepseek-coder", EclipseLlamaPreferences.getRawProperty("eclipsellama.model.fix"));
+		EclipseLlamaPreferences.setRawProperty("eclipsellama.model.fix", "");
+		assertEquals("", EclipseLlamaPreferences.getRawProperty("eclipsellama.model.fix"));
+	}
 }

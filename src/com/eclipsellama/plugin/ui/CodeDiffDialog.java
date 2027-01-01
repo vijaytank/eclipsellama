@@ -5,18 +5,27 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 import org.eclipse.compare.CompareConfiguration;
 import org.eclipse.compare.CompareEditorInput;
-import org.eclipse.compare.CompareUI;
 import org.eclipse.compare.IEncodedStreamContentAccessor;
 import org.eclipse.compare.IStreamContentAccessor;
 import org.eclipse.compare.ITypedElement;
 import org.eclipse.compare.structuremergeviewer.DiffNode;
 import org.eclipse.compare.structuremergeviewer.Differencer;
 import org.eclipse.core.runtime.IProgressMonitor;
+import org.eclipse.core.runtime.NullProgressMonitor;
+import org.eclipse.jface.dialogs.Dialog;
+import org.eclipse.jface.dialogs.IDialogConstants;
+import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Image;
+import org.eclipse.swt.graphics.Point;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.Shell;
 
 /**
  * Shows a code change as an inline diff using Eclipse's compare framework. Left
@@ -28,18 +37,30 @@ public final class CodeDiffDialog {
 	}
 
 	/**
-	 * Opens a modal compare dialog for the original vs. fixed code. Safe to call
+	 * Opens a compare dialog for the original vs. fixed code.
+	 */
+	public static void show(String title, String original, String fixed) {
+		show(title, original, fixed, null);
+	}
+
+	/**
+	 * Opens a compare dialog for the original vs. fixed code with an optional
+	 * callback invoked when the user clicks "Apply Fix to Editor". Safe to call
 	 * from any thread (automatically dispatches to the SWT UI thread).
 	 *
 	 * @param title    the dialog title.
 	 * @param original the original code.
 	 * @param fixed    the suggested replacement code.
+	 * @param onApply  optional callback receiving {@code fixed} when applied.
 	 */
-	public static void show(String title, String original, String fixed) {
+	public static void show(String title, String original, String fixed, Consumer<String> onApply) {
 		Display display = Display.getDefault();
 		if (display == null || display.isDisposed()) {
 			return;
 		}
+
+		String safeOriginal = original == null ? "" : original;
+		String safeFixed = fixed == null ? "" : fixed;
 
 		Runnable openTask = () -> {
 			CompareConfiguration config = new CompareConfiguration();
@@ -47,8 +68,7 @@ public final class CodeDiffDialog {
 			config.setRightLabel("Suggested Fix");
 
 			DiffNode diffNode = new DiffNode(null, Differencer.CHANGE, null,
-					new StringElement("Original", original == null ? "" : original),
-					new StringElement("Suggested Fix", fixed == null ? "" : fixed));
+					new StringElement("Original", safeOriginal), new StringElement("Suggested Fix", safeFixed));
 
 			CompareEditorInput input = new CompareEditorInput(config) {
 				@Override
@@ -59,8 +79,56 @@ public final class CodeDiffDialog {
 			if (title != null && !title.isEmpty()) {
 				input.setTitle(title);
 			}
+			try {
+				input.run(new NullProgressMonitor());
+			} catch (Exception ignored) {
+			}
 
-			CompareUI.openCompareDialog(input);
+			Shell parentShell = display.getActiveShell();
+			Dialog dialog = new Dialog(parentShell) {
+				@Override
+				protected void configureShell(Shell newShell) {
+					super.configureShell(newShell);
+					newShell.setText(title != null && !title.isEmpty() ? title : "Code Fix Suggestion");
+				}
+
+				@Override
+				protected boolean isResizable() {
+					return true;
+				}
+
+				@Override
+				protected Point getInitialSize() {
+					return new Point(920, 620);
+				}
+
+				@Override
+				protected Control createDialogArea(Composite parent) {
+					Composite area = (Composite) super.createDialogArea(parent);
+					Control compareContents = input.createContents(area);
+					compareContents.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+					return area;
+				}
+
+				@Override
+				protected void createButtonsForButtonBar(Composite parent) {
+					if (onApply != null) {
+						createButton(parent, IDialogConstants.OK_ID, "Apply Fix to Editor", true);
+						createButton(parent, IDialogConstants.CANCEL_ID, IDialogConstants.CANCEL_LABEL, false);
+					} else {
+						createButton(parent, IDialogConstants.OK_ID, IDialogConstants.CLOSE_LABEL, true);
+					}
+				}
+
+				@Override
+				protected void okPressed() {
+					if (onApply != null) {
+						onApply.accept(safeFixed);
+					}
+					super.okPressed();
+				}
+			};
+			dialog.open();
 		};
 
 		if (Display.getCurrent() != null) {

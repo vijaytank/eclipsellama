@@ -6,12 +6,16 @@ import org.junit.runners.Suite.SuiteClasses;
 
 import com.eclipsellama.plugin.api.LlmProviderRegistryTest;
 import com.eclipsellama.plugin.api.RetryPolicyTest;
+import com.eclipsellama.plugin.completion.EclipseLlamaProposalComputerTest;
 import com.eclipsellama.plugin.context.CodeContextCollectorTest;
 import com.eclipsellama.plugin.context.ModelRouterTest;
+import com.eclipsellama.plugin.core.LLMClientTests;
+import com.eclipsellama.plugin.git.CommitMessageGeneratorTest;
 import com.eclipsellama.plugin.mcp.McpConnectionManagerTest;
 import com.eclipsellama.plugin.mcp.McpProviderTest;
 import com.eclipsellama.plugin.mcp.McpServerRegistryTest;
 import com.eclipsellama.plugin.mcp.McpTests;
+import com.eclipsellama.plugin.preferences.EclipseLlamaPreferencesTest;
 import com.eclipsellama.plugin.search.BraveSearchProviderTest;
 import com.eclipsellama.plugin.search.BuiltInSearchProviderTest;
 import com.eclipsellama.plugin.search.SearXNGSearchProviderTest;
@@ -38,7 +42,7 @@ import com.eclipsellama.plugin.ui.CodeDiffDialogTest;
 @RunWith(Suite.class)
 @SuiteClasses({
 		// Phase 1 – API layer
-		LlmProviderRegistryTest.class, RetryPolicyTest.class,
+		LlmProviderRegistryTest.class, RetryPolicyTest.class, LLMClientTests.class,
 
 		// Phase 2 – MCP
 		McpTests.class, McpConnectionManagerTest.class, McpProviderTest.class, McpServerRegistryTest.class,
@@ -50,6 +54,7 @@ import com.eclipsellama.plugin.ui.CodeDiffDialogTest;
 
 		// Phase 4 – Features
 		CodeContextCollectorTest.class, ModelRouterTest.class, ChatHistoryStoreTest.class, CodeDiffDialogTest.class,
+		CommitMessageGeneratorTest.class, EclipseLlamaProposalComputerTest.class, EclipseLlamaPreferencesTest.class,
 		com.eclipsellama.plugin.setup.SetupLauncherTest.class,
 
 		// Phase 5 – Security

@@ -12,6 +12,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import com.eclipsellama.plugin.core.ChatMessage;
+import com.eclipsellama.plugin.preferences.EclipseLlamaPreferences;
 
 /**
  * Persists the chat history to a JSON file under {@code ~/.eclipsellama/}. The
@@ -21,7 +22,6 @@ import com.eclipsellama.plugin.core.ChatMessage;
 public class ChatHistoryStore {
 
 	private static final String HISTORY_FILE = "history.json";
-	private static final int MAX_MESSAGES = 200;
 
 	private final Path file;
 
@@ -80,7 +80,7 @@ public class ChatHistoryStore {
 			obj.put("content", m.getContent());
 			arr.put(obj);
 			count++;
-			if (count >= MAX_MESSAGES) {
+			if (count >= EclipseLlamaPreferences.getHistoryMaxMessages()) {
 				break;
 			}
 		}

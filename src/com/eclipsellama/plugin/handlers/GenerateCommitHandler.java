@@ -9,6 +9,7 @@ import org.eclipse.core.commands.ExecutionException;
 import org.eclipse.core.resources.IProject;
 import org.eclipse.core.resources.IResource;
 import org.eclipse.core.runtime.IAdaptable;
+import org.eclipse.core.runtime.IPath;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.jface.viewers.ISelection;
 import org.eclipse.jface.viewers.IStructuredSelection;
@@ -17,6 +18,7 @@ import org.eclipse.swt.dnd.TextTransfer;
 import org.eclipse.swt.dnd.Transfer;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Shell;
+import org.eclipse.ui.IEditorInput;
 import org.eclipse.ui.handlers.HandlerUtil;
 
 import com.eclipsellama.plugin.git.CommitMessageGenerator;
@@ -35,22 +37,33 @@ public class GenerateCommitHandler extends AbstractHandler {
 		IProject project = getSelectedProject(event);
 
 		if (project == null) {
-			MessageDialog.openWarning(shell, "EclipseLlama", "Please select a project in the Package Explorer.");
+			MessageDialog.openWarning(shell, "EclipseLlama",
+					"Please select a project in Package Explorer or open a project file in the editor.");
 			return null;
 		}
 
-		String projectPath = project.getLocation().toOSString();
-
-		// Show initial progress
-		MessageDialog.openInformation(shell, "EclipseLlama",
-				"🦙 Analyzing git changes...\nProject: " + project.getName());
+		IPath location = project.getLocation();
+		if (location == null) {
+			MessageDialog.openWarning(shell, "EclipseLlama",
+					"Cannot determine local filesystem path for project: " + project.getName());
+			return null;
+		}
+		String projectPath = location.toOSString();
 
 		// Run in background thread
 		new Thread(() -> {
 			try {
 				// Get git diff
-				String diff = getGitDiff(projectPath);
+				GitDiffResult diffResult = getGitDiff(projectPath);
 
+				if (diffResult.error != null) {
+					Display.getDefault().asyncExec(() -> {
+						MessageDialog.openError(shell, "EclipseLlama Error", diffResult.error);
+					});
+					return;
+				}
+
+				String diff = diffResult.diff;
 				if (diff == null || diff.trim().isEmpty()) {
 					Display.getDefault().asyncExec(() -> {
 						MessageDialog.openInformation(shell, "EclipseLlama",
@@ -75,8 +88,11 @@ public class GenerateCommitHandler extends AbstractHandler {
 					}
 
 					if (commitMessage == null || commitMessage.isEmpty() || commitMessage.startsWith("Error:")) {
+						String detail = (commitMessage != null && commitMessage.startsWith("Error:"))
+								? commitMessage
+								: "Please check your LLM endpoint settings and API key.";
 						MessageDialog.openError(shell, "EclipseLlama Error",
-								"Failed to generate commit message.\n\n" + "Please check Ollama is running.");
+								"Failed to generate commit message.\n\n" + detail);
 						return;
 					}
 
@@ -102,7 +118,8 @@ public class GenerateCommitHandler extends AbstractHandler {
 	}
 
 	/**
-	 * Get the selected project from Package Explorer.
+	 * Get the selected project from Package Explorer, or fall back to the active
+	 * editor's file.
 	 */
 	private IProject getSelectedProject(ExecutionEvent event) {
 		ISelection selection = HandlerUtil.getCurrentSelection(event);
@@ -126,55 +143,68 @@ public class GenerateCommitHandler extends AbstractHandler {
 			}
 		}
 
+		IEditorInput editorInput = HandlerUtil.getActiveEditorInput(event);
+		if (editorInput != null) {
+			IResource resource = editorInput.getAdapter(IResource.class);
+			if (resource != null) {
+				return resource.getProject();
+			}
+		}
+
 		return null;
+	}
+
+	private static final class GitDiffResult {
+		final String diff;
+		final String error;
+
+		GitDiffResult(String diff, String error) {
+			this.diff = diff;
+			this.error = error;
+		}
 	}
 
 	/**
 	 * Get git diff for the project directory.
 	 */
-	private String getGitDiff(String projectPath) {
+	private GitDiffResult getGitDiff(String projectPath) {
 		try {
-			// Try staged changes first
-			ProcessBuilder pb = new ProcessBuilder("git", "diff", "--cached");
-			pb.directory(new java.io.File(projectPath));
-			pb.redirectErrorStream(true);
-
-			Process process = pb.start();
-			StringBuilder output = new StringBuilder();
-
-			try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-				String line;
-				while ((line = reader.readLine()) != null) {
-					output.append(line).append("\n");
-				}
+			GitDiffResult staged = runGitDiff(projectPath, true);
+			if (staged.error != null || (staged.diff != null && !staged.diff.trim().isEmpty())) {
+				return staged;
 			}
-
-			process.waitFor();
-
-			// If no staged changes, try unstaged
-			if (output.toString().trim().isEmpty()) {
-				pb = new ProcessBuilder("git", "diff");
-				pb.directory(new java.io.File(projectPath));
-				pb.redirectErrorStream(true);
-
-				process = pb.start();
-				output = new StringBuilder();
-
-				try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-					String line;
-					while ((line = reader.readLine()) != null) {
-						output.append(line).append("\n");
-					}
-				}
-
-				process.waitFor();
-			}
-
-			return output.toString();
-
+			return runGitDiff(projectPath, false);
 		} catch (Exception e) {
-			return null;
+			return new GitDiffResult(null, "Failed to run git diff: " + e.getMessage());
 		}
+	}
+
+	private GitDiffResult runGitDiff(String projectPath, boolean cached) throws Exception {
+		ProcessBuilder pb = cached ? new ProcessBuilder("git", "diff", "--cached") : new ProcessBuilder("git", "diff");
+		pb.directory(new java.io.File(projectPath));
+		pb.redirectErrorStream(false);
+
+		Process process = pb.start();
+		String stdout = readStream(process.getInputStream());
+		String stderr = readStream(process.getErrorStream());
+		int exitCode = process.waitFor();
+
+		if (exitCode != 0) {
+			String msg = stderr.isBlank() ? ("git diff exited with code " + exitCode) : stderr.trim();
+			return new GitDiffResult(null, msg);
+		}
+		return new GitDiffResult(stdout, null);
+	}
+
+	private String readStream(java.io.InputStream stream) throws Exception {
+		StringBuilder output = new StringBuilder();
+		try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream))) {
+			String line;
+			while ((line = reader.readLine()) != null) {
+				output.append(line).append("\n");
+			}
+		}
+		return output.toString();
 	}
 
 	/**

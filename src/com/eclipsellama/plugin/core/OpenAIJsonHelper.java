@@ -57,10 +57,44 @@ public final class OpenAIJsonHelper {
 	}
 
 	/**
+	 * Extracts reasoning/thinking delta text if present (for reasoning models).
+	 */
+	public static String parseOpenAIReasoningChunk(String json) {
+		try {
+			String data = json;
+			if (data != null && data.startsWith("data: ")) {
+				data = data.substring(6);
+			}
+			if (data == null || "[DONE]".equals(data.trim())) {
+				return "";
+			}
+			JSONObject obj = new JSONObject(data);
+			JSONArray choices = obj.optJSONArray("choices");
+			if (choices != null && choices.length() > 0) {
+				JSONObject delta = choices.getJSONObject(0).optJSONObject("delta");
+				if (delta != null) {
+					String rc = delta.optString("reasoning_content", "");
+					return !rc.isEmpty() ? rc : delta.optString("reasoning", "");
+				}
+			}
+			return "";
+		} catch (JSONException e) {
+			return "";
+		}
+	}
+
+	/**
 	 * Prüft, ob das Streaming bei OpenAI abgeschlossen ist.
 	 */
 	public static boolean isOpenAIDone(String json) {
-		return "[DONE]".equals(json.trim());
+		if (json == null) {
+			return false;
+		}
+		String data = json.trim();
+		if (data.startsWith("data:")) {
+			data = data.substring(5).trim();
+		}
+		return "[DONE]".equals(data);
 	}
 
 	/**
@@ -139,6 +173,7 @@ public final class OpenAIJsonHelper {
 
 	/**
 	 * Baut ein Chat-Request Payload für OpenAI mit Temperatur und Max Tokens.
+	 * Wenn {@code maxTokens <= 0}, wird {@code max_tokens} weggelassen (Modell-Standard).
 	 */
 	public static String buildOpenAIChatRequest(String model, JSONArray messages, boolean stream, float temperature,
 			int maxTokens) {
@@ -147,7 +182,9 @@ public final class OpenAIJsonHelper {
 		request.put("messages", messages);
 		request.put("stream", stream);
 		request.put("temperature", temperature);
-		request.put("max_tokens", maxTokens);
+		if (maxTokens > 0) {
+			request.put("max_tokens", maxTokens);
+		}
 		return request.toString();
 	}
 

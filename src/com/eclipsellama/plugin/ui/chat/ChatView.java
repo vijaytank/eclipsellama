@@ -38,6 +38,7 @@ import org.eclipse.ui.texteditor.ITextEditor;
 import com.eclipsellama.plugin.api.LlmProvider;
 import com.eclipsellama.plugin.api.LlmProviderRegistry;
 import com.eclipsellama.plugin.context.CodeContextCollector;
+import com.eclipsellama.plugin.context.ModelRouter;
 import com.eclipsellama.plugin.core.ChatMessage;
 import com.eclipsellama.plugin.core.ClientProvider;
 import com.eclipsellama.plugin.preferences.EclipseLlamaPreferences;
@@ -57,10 +58,6 @@ import com.eclipsellama.plugin.ui.CodeDiffDialog;
 public class ChatView extends ViewPart {
 
 	public static final String ID = "com.eclipsellama.plugin.view.chat";
-
-	// Memory & Context window limits (Sliding window budget)
-	private static final int MAX_CONTEXT_MESSAGES = 10;
-	private static final int MAX_CONTEXT_CHARS = 12000;
 
 	// UI Components
 	private ScrolledComposite scrolledComposite;
@@ -117,7 +114,7 @@ public class ChatView extends ViewPart {
 
 	private void createToolbar(Composite parent) {
 		Composite toolbar = new Composite(parent, SWT.NONE);
-		GridLayout layout = new GridLayout(8, false);
+		GridLayout layout = new GridLayout(7, false);
 		layout.marginWidth = 6;
 		layout.marginHeight = 4;
 		layout.horizontalSpacing = 6;
@@ -131,7 +128,8 @@ public class ChatView extends ViewPart {
 
 		modelCombo = new Combo(toolbar, SWT.DROP_DOWN | SWT.READ_ONLY);
 		GridData comboData = new GridData(SWT.FILL, SWT.CENTER, true, false);
-		comboData.minimumWidth = 140;
+		comboData.widthHint = 120;
+		comboData.minimumWidth = 80;
 		modelCombo.setLayoutData(comboData);
 		modelCombo.addListener(SWT.Selection, e -> {
 			String selected = modelCombo.getText();
@@ -200,9 +198,8 @@ public class ChatView extends ViewPart {
 		scrolledComposite.addListener(SWT.Resize, e -> {
 			int width = scrolledComposite.getClientArea().width;
 			if (width > 50) {
-				messagesContainer.setSize(width, messagesContainer.computeSize(width, SWT.DEFAULT).y);
-				messagesContainer.layout(true, true);
 				scrolledComposite.setMinSize(messagesContainer.computeSize(width, SWT.DEFAULT));
+				messagesContainer.layout(true, true);
 			}
 		});
 
@@ -265,21 +262,28 @@ public class ChatView extends ViewPart {
 		logo.setLayoutData(new GridData(SWT.CENTER, SWT.CENTER, true, false));
 		logo.setBackground(styles.getAssistantBubbleBackground());
 
-		Label tagline = new Label(welcome, SWT.CENTER);
+		Label tagline = new Label(welcome, SWT.CENTER | SWT.WRAP);
 		tagline.setText("Your AI coding assistant • Local Ollama • OpenAI • Model Context Protocol (MCP)");
 		tagline.setFont(styles.getNormalFont());
 		tagline.setForeground(styles.getTimestampColor());
-		tagline.setLayoutData(new GridData(SWT.CENTER, SWT.CENTER, true, false));
+		GridData taglineData = new GridData(SWT.FILL, SWT.CENTER, true, false);
+		taglineData.widthHint = 100;
+		tagline.setLayoutData(taglineData);
 		tagline.setBackground(styles.getAssistantBubbleBackground());
 
-		// Quick action chips row
+		// Quick action chips row (wraps automatically when view is narrow)
 		Composite chipsContainer = new Composite(welcome, SWT.NONE);
-		GridLayout chipsLayout = new GridLayout(5, false);
+		org.eclipse.swt.layout.RowLayout chipsLayout = new org.eclipse.swt.layout.RowLayout(SWT.HORIZONTAL);
+		chipsLayout.wrap = true;
+		chipsLayout.pack = true;
+		chipsLayout.justify = true;
 		chipsLayout.marginWidth = 0;
 		chipsLayout.marginHeight = 8;
-		chipsLayout.horizontalSpacing = 6;
+		chipsLayout.spacing = 6;
 		chipsContainer.setLayout(chipsLayout);
-		chipsContainer.setLayoutData(new GridData(SWT.CENTER, SWT.CENTER, true, false));
+		GridData chipsData = new GridData(SWT.FILL, SWT.CENTER, true, false);
+		chipsData.widthHint = 100;
+		chipsContainer.setLayoutData(chipsData);
 		chipsContainer.setBackground(styles.getAssistantBubbleBackground());
 
 		createChip(chipsContainer, "⚡ Explain Code",
@@ -304,9 +308,34 @@ public class ChatView extends ViewPart {
 	}
 
 	private void triggerQuickPrompt(String prefix) {
-		inputField.setText(prefix);
+		String selected = getActiveEditorSelection();
+		String text = (selected != null && !selected.isBlank() && selected.contains("\n"))
+				? prefix + "```\n" + selected + "\n```"
+				: prefix;
+		inputField.setText(text);
 		inputField.setFocus();
-		inputField.setSelection(prefix.length());
+		inputField.setSelection(text.length());
+	}
+
+	private String getActiveEditorSelection() {
+		try {
+			if (!PlatformUI.isWorkbenchRunning()) {
+				return null;
+			}
+			var window = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
+			if (window == null || window.getActivePage() == null) {
+				return null;
+			}
+			IEditorPart editor = window.getActivePage().getActiveEditor();
+			ITextEditor textEditor = (editor instanceof ITextEditor te) ? te
+					: (editor != null ? editor.getAdapter(ITextEditor.class) : null);
+			if (textEditor != null && textEditor.getSelectionProvider() != null
+					&& textEditor.getSelectionProvider().getSelection() instanceof ITextSelection ts) {
+				return ts.getText();
+			}
+		} catch (Exception ignored) {
+		}
+		return null;
 	}
 
 	private void createInputArea(Composite parent) {
@@ -385,9 +414,11 @@ public class ChatView extends ViewPart {
 	}
 
 	private void addSystemMessage() {
-		String systemPrompt = "You are EclipseLlama, a helpful AI coding assistant. "
+		String systemPrompt = "You are EclipseLlama, a helpful AI coding assistant inside Eclipse IDE. "
 				+ "You help developers write, understand, and improve their code. "
-				+ "Be concise and provide code examples when helpful.";
+				+ "Be concise and provide code examples when helpful. "
+				+ "Any active editor file or selected code is provided directly in the prompt; "
+				+ "do NOT output <tool_call> tags or pretend to invoke file-reading or search tools.";
 		conversation.add(ChatMessage.system(systemPrompt));
 	}
 
@@ -430,7 +461,8 @@ public class ChatView extends ViewPart {
 					for (String model : models) {
 						modelCombo.add(model);
 					}
-					updateStatus("🟢", "Ready • " + models.length + " models available");
+					updateStatus("🟢",
+							"Ready • " + models.length + " models • " + formatEffectiveConfigSuffix());
 				}
 
 				String currentModel = EclipseLlamaPreferences.getModel();
@@ -455,14 +487,17 @@ public class ChatView extends ViewPart {
 			}
 			if (statusLabel != null && !statusLabel.isDisposed()) {
 				statusLabel.setText(text);
+				statusLabel.setToolTipText("Active config: " + formatEffectiveConfigSuffix() + " | context: "
+						+ EclipseLlamaPreferences.getMaxContextMessages() + " msgs / "
+						+ EclipseLlamaPreferences.getMaxContextChars() + " chars");
 			}
 		});
 	}
 
 	private void sendMessage() {
 		String rawInput = inputField.getText();
-		// Phase 5 security: sanitize all user input before it reaches the runtime
-		String input = PromptSanitizer.sanitizeUserInput(rawInput);
+		// Phase 5 security: sanitize all user input while preserving multiline code formatting
+		String input = PromptSanitizer.sanitizeMultilineInput(rawInput);
 		if (input == null || input.isEmpty()) {
 			return;
 		}
@@ -471,6 +506,9 @@ public class ChatView extends ViewPart {
 			updateStatus("⚠️", "Already thinking... please wait or click Stop.");
 			return;
 		}
+
+		final String actionForRun = lastAction;
+		final String contextForRun = lastContext;
 
 		// Add clean user message to persistent conversation
 		ChatMessage userMsg = ChatMessage.user(input);
@@ -484,8 +522,11 @@ public class ChatView extends ViewPart {
 		if (selectedModel == null || selectedModel.isEmpty()) {
 			selectedModel = EclipseLlamaPreferences.getModel();
 		}
+		selectedModel = resolveTaskModel(actionForRun, selectedModel);
 
 		if (selectedModel == null || selectedModel.isEmpty()) {
+			lastAction = "";
+			lastContext = "";
 			addMessageBubble("🦙 EclipseLlama",
 					"⚠️ No model selected. Please select a model in the toolbar or settings.", false);
 			return;
@@ -505,15 +546,28 @@ public class ChatView extends ViewPart {
 					return;
 				}
 
-				// Execute web search if enabled and get ephemeral search prompt
-				String searchPrompt = executeWebSearchIfNeeded(input, model);
+				// Skip web search planner for editor-initiated code actions
+				String searchPrompt = (actionForRun == null || actionForRun.isEmpty())
+						? executeWebSearchIfNeeded(input, model)
+						: null;
+
+				// For plain chat messages, attach active editor context ephemerally so the
+				// model can inspect the open file without emitting <tool_call> tags
+				String effectivePrompt = searchPrompt != null ? searchPrompt : input;
+				if (actionForRun == null || actionForRun.isEmpty()) {
+					String editorCtx = collectActiveEditorContext();
+					if (editorCtx != null && !editorCtx.isEmpty()) {
+						effectivePrompt = editorCtx + "\n\nUser request:\n" + effectivePrompt;
+					}
+				}
 
 				if (!isStreaming) {
 					return;
 				}
 
 				// Build memory-aware sliding window (prevents context blowout)
-				List<ChatMessage> activeWindow = getActiveConversationWindow(searchPrompt);
+				List<ChatMessage> activeWindow = getActiveConversationWindow(
+						effectivePrompt.equals(input) ? null : effectivePrompt);
 
 				LlmProviderRegistry registry = LlmProviderRegistry.getInstance();
 				LlmProvider provider;
@@ -533,7 +587,7 @@ public class ChatView extends ViewPart {
 
 				StringBuilder full = new StringBuilder();
 				String prompt = buildConversationPrompt(activeWindow);
-				provider.stream(prompt, lastContext).forEach(chunk -> {
+				provider.stream(prompt, contextForRun).forEach(chunk -> {
 					if (isStreaming && chunk != null && !chunk.isEmpty()) {
 						full.append(chunk);
 						onChunk(chunk);
@@ -568,10 +622,12 @@ public class ChatView extends ViewPart {
 		int charCount = 0;
 		int startIndex = conversation.size() - 1;
 
+		int maxMessages = EclipseLlamaPreferences.getMaxContextMessages();
+		int maxChars = EclipseLlamaPreferences.getMaxContextChars();
 		for (int i = startIndex; i >= (systemMsg != null ? 1 : 0); i--) {
 			ChatMessage msg = conversation.get(i);
 			int len = msg.getContent().length();
-			if (recent.size() >= MAX_CONTEXT_MESSAGES || (charCount + len > MAX_CONTEXT_CHARS && !recent.isEmpty())) {
+			if (recent.size() >= maxMessages || (charCount + len > maxChars && !recent.isEmpty())) {
 				break;
 			}
 			recent.add(0, msg);
@@ -590,6 +646,68 @@ public class ChatView extends ViewPart {
 
 		window.addAll(recent);
 		return window;
+	}
+
+	private String collectActiveEditorContext() {
+		final String[] result = new String[1];
+		Display display = Display.getDefault();
+		if (display == null || display.isDisposed()) {
+			return null;
+		}
+		display.syncExec(() -> {
+			try {
+				if (!PlatformUI.isWorkbenchRunning()) {
+					return;
+				}
+				var window = PlatformUI.getWorkbench().getActiveWorkbenchWindow();
+				if (window == null || window.getActivePage() == null) {
+					return;
+				}
+				IEditorPart editor = window.getActivePage().getActiveEditor();
+				if (editor == null) {
+					return;
+				}
+				ITextEditor textEditor = (editor instanceof ITextEditor te) ? te
+						: editor.getAdapter(ITextEditor.class);
+				if (textEditor == null) {
+					return;
+				}
+				String fileName = editor.getEditorInput() != null ? editor.getEditorInput().getName() : "editor";
+				String selected = null;
+				if (textEditor.getSelectionProvider() != null
+						&& textEditor.getSelectionProvider().getSelection() instanceof ITextSelection ts) {
+					selected = ts.getText();
+				}
+				int maxEditorChars = EclipseLlamaPreferences.getMaxEditorContextChars();
+				boolean hasSubstantialSelection = selected != null && !selected.isBlank()
+						&& (selected.contains("\n") || selected.trim().length() >= 80);
+				if (hasSubstantialSelection) {
+					String trimmed = selected.length() > maxEditorChars
+							? selected.substring(0, maxEditorChars) + "\n... (truncated)"
+							: selected;
+					result[0] = "[Active Editor: " + fileName + " (selection)]\n```\n"
+							+ PromptSanitizer.sanitizeMultilineInput(trimmed) + "\n```";
+					return;
+				}
+				IDocumentProvider provider = textEditor.getDocumentProvider();
+				IDocument doc = provider != null ? provider.getDocument(textEditor.getEditorInput()) : null;
+				if (doc != null) {
+					String text = doc.get();
+					if (text != null && !text.isBlank()) {
+						String trimmed = text.length() > maxEditorChars
+								? text.substring(0, maxEditorChars) + "\n... (truncated)"
+								: text;
+						String focusNote = (selected != null && !selected.isBlank())
+								? " (highlighted symbol: " + selected.trim() + ")"
+								: "";
+						result[0] = "[Active Editor: " + fileName + focusNote + "]\n```\n"
+								+ PromptSanitizer.sanitizeMultilineInput(trimmed) + "\n```";
+					}
+				}
+			} catch (Exception ignored) {
+			}
+		});
+		return result[0];
 	}
 
 	private String executeWebSearchIfNeeded(String input, String model) {
@@ -785,9 +903,11 @@ public class ChatView extends ViewPart {
 		timeLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
 		timeLabel.setBackground(bgColor);
 
-		// Message text content
+		// Message text content (widthHint forces SWT.WRAP to wrap at viewport width)
 		StyledText messageText = new StyledText(bubble, SWT.WRAP | SWT.READ_ONLY);
-		messageText.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+		GridData msgData = new GridData(SWT.FILL, SWT.CENTER, true, false);
+		msgData.widthHint = 100;
+		messageText.setLayoutData(msgData);
 		messageText.setBackground(bgColor);
 		messageText.setForeground(fgColor);
 		messageText.setWordWrap(true);
@@ -934,7 +1054,6 @@ public class ChatView extends ViewPart {
 	private void refreshMinSize() {
 		int width = scrolledComposite.getClientArea().width;
 		if (width > 0) {
-			messagesContainer.setSize(width, messagesContainer.computeSize(width, SWT.DEFAULT).y);
 			scrolledComposite.setMinSize(messagesContainer.computeSize(width, SWT.DEFAULT));
 		} else {
 			scrolledComposite.setMinSize(messagesContainer.computeSize(SWT.DEFAULT, SWT.DEFAULT));
@@ -962,22 +1081,21 @@ public class ChatView extends ViewPart {
 
 	private void stopStreaming() {
 		isStreaming = false;
+		lastAction = "";
+		lastContext = "";
 		sendButton.setEnabled(true);
 		stopButton.setEnabled(false);
 		updateStatus("⏹️", "Stopped");
 	}
 
 	private void onChunk(String chunk) {
-		if (!isStreaming || currentAssistantBubble == null || currentAssistantBubble.isDisposed()) {
+		if (!isStreaming || chunk == null || chunk.isEmpty() || currentAssistantBubble == null
+				|| currentAssistantBubble.isDisposed()) {
 			return;
 		}
 
 		currentResponse.append(chunk);
-		Display display = Display.getDefault();
-		if (display == null || display.isDisposed()) {
-			return;
-		}
-		display.asyncExec(() -> {
+		Runnable appendTask = () -> {
 			if (!isStreaming) {
 				return;
 			}
@@ -987,7 +1105,16 @@ public class ChatView extends ViewPart {
 				refreshMinSize();
 				scrollToBottom();
 			}
-		});
+		};
+
+		if (Display.getCurrent() != null) {
+			appendTask.run();
+		} else {
+			Display display = Display.getDefault();
+			if (display != null && !display.isDisposed()) {
+				display.asyncExec(appendTask);
+			}
+		}
 	}
 
 	private void onComplete(String fullResponse) {
@@ -996,8 +1123,37 @@ public class ChatView extends ViewPart {
 		}
 		isStreaming = false;
 
+		final String completedAction = lastAction;
+		final String completedContext = lastContext;
+		lastAction = "";
+		lastContext = "";
+
 		String responseText = (fullResponse != null && !fullResponse.isEmpty()) ? fullResponse
 				: currentResponse.toString();
+		if (responseText == null || responseText.isBlank()) {
+			Display display = Display.getDefault();
+			if (display != null && !display.isDisposed()) {
+				display.asyncExec(() -> {
+					if (sendButton != null && !sendButton.isDisposed()) {
+						sendButton.setEnabled(true);
+					}
+					if (stopButton != null && !stopButton.isDisposed()) {
+						stopButton.setEnabled(false);
+					}
+					if (currentAssistantBubble != null && !currentAssistantBubble.isDisposed()) {
+						currentAssistantBubble.setText("⚠️ Model returned an empty response.");
+						currentAssistantBubble.setForeground(styles.getErrorColor());
+					}
+					updateStatus("⚠️", "Empty response from model");
+					if (messagesContainer != null && !messagesContainer.isDisposed()) {
+						messagesContainer.layout(true, true);
+						refreshMinSize();
+						scrollToBottom();
+					}
+				});
+			}
+			return;
+		}
 		conversation.add(ChatMessage.assistant(responseText));
 		historyStore.save(conversation);
 
@@ -1012,7 +1168,7 @@ public class ChatView extends ViewPart {
 			if (stopButton != null && !stopButton.isDisposed()) {
 				stopButton.setEnabled(false);
 			}
-			updateStatus("🟢", "Ready");
+			updateStatus("🟢", "Ready • " + formatEffectiveConfigSuffix());
 
 			if (currentAssistantBubble != null && !currentAssistantBubble.isDisposed()) {
 				applyMarkdownStyles(currentAssistantBubble, responseText);
@@ -1024,8 +1180,9 @@ public class ChatView extends ViewPart {
 				}
 			}
 
-			if ("fix".equals(lastAction) && lastContext != null && !lastContext.isEmpty()) {
-				CodeDiffDialog.show("Code Fix Suggestion", lastContext, responseText);
+			if ("fix".equals(completedAction) && completedContext != null && !completedContext.isEmpty()) {
+				String fixedCode = extractCodeOnly(responseText);
+				CodeDiffDialog.show("Code Fix Suggestion", completedContext, fixedCode, this::insertIntoActiveEditor);
 			}
 
 			if (messagesContainer != null && !messagesContainer.isDisposed()) {
@@ -1038,6 +1195,8 @@ public class ChatView extends ViewPart {
 
 	private void onError(String error) {
 		isStreaming = false;
+		lastAction = "";
+		lastContext = "";
 
 		Display display = Display.getDefault();
 		if (display == null || display.isDisposed()) {
@@ -1087,8 +1246,19 @@ public class ChatView extends ViewPart {
 	}
 
 	public void setContext(String context, String action) {
-		this.lastAction = action;
-		this.lastContext = context;
+		if (isStreaming) {
+			Display display = Display.getDefault();
+			if (display != null && !display.isDisposed() && display.getActiveShell() != null) {
+				MessageBox box = new MessageBox(display.getActiveShell(), SWT.ICON_WARNING | SWT.OK);
+				box.setText("EclipseLlama");
+				box.setMessage("EclipseLlama is still generating a response. Please wait or click Stop first.");
+				box.open();
+			}
+			return;
+		}
+
+		this.lastAction = action == null ? "" : action;
+		this.lastContext = context == null ? "" : context;
 
 		String contextPrompt = buildContextAwarePrompt(context, action);
 		inputField.setText(contextPrompt);
@@ -1130,5 +1300,31 @@ public class ChatView extends ViewPart {
 
 		prompt.append(instruction).append("\n```\n").append(selectedCode).append("\n```");
 		return prompt.toString();
+	}
+
+	private static String resolveTaskModel(String action, String fallbackModel) {
+		if (action == null || action.isBlank()) {
+			return fallbackModel;
+		}
+		ModelRouter.Task task = switch (action) {
+		case "explain" -> ModelRouter.Task.EXPLAIN;
+		case "fix" -> ModelRouter.Task.FIX;
+		case "test" -> ModelRouter.Task.TEST;
+		case "document" -> ModelRouter.Task.DOCUMENT;
+		case "refactor" -> ModelRouter.Task.REFACTOR;
+		case "review" -> ModelRouter.Task.REVIEW;
+		case "convert" -> ModelRouter.Task.CONVERT;
+		default -> null;
+		};
+		if (task == null) {
+			return fallbackModel;
+		}
+		return new ModelRouter(EclipseLlamaPreferences::getRawProperty, fallbackModel).resolve(task);
+	}
+
+	private static String formatEffectiveConfigSuffix() {
+		int maxTokens = EclipseLlamaPreferences.getMaxTokens();
+		float temp = EclipseLlamaPreferences.getTemperature();
+		return "maxTokens: " + (maxTokens <= 0 ? "auto" : maxTokens) + " | temp: " + temp;
 	}
 }

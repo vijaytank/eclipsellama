@@ -21,8 +21,6 @@ import com.eclipsellama.plugin.preferences.EclipseLlamaPreferences;
 
 public class OllamaClient implements LLMClient {
 
-	private static final long INITIAL_BACKOFF_MS = 500;
-
 	public OllamaClient() {
 		// Constructor
 	}
@@ -32,20 +30,20 @@ public class OllamaClient implements LLMClient {
 	}
 
 	private int getConnectTimeoutMs() {
-		return 10000; // 10s connect timeout
+		return EclipseLlamaPreferences.getConnectTimeoutMs();
 	}
 
 	private int getReadTimeoutMs() {
-		int configured = EclipseLlamaPreferences.getTimeoutSeconds();
-		return Math.max(60000, configured * 1000); // at least 60s for model inference / loading
+		return EclipseLlamaPreferences.getTimeoutSeconds() * 1000;
 	}
 
 	private int getQuickReadTimeoutMs() {
-		return 10000; // 10s for metadata & reachability checks
+		return EclipseLlamaPreferences.getConnectTimeoutMs();
 	}
 
 	private RetryPolicy retryPolicy() {
-		return new RetryPolicy(EclipseLlamaPreferences.getRetryAttempts(), INITIAL_BACKOFF_MS);
+		return new RetryPolicy(EclipseLlamaPreferences.getRetryAttempts(),
+				EclipseLlamaPreferences.getRetryBackoffMs());
 	}
 
 	@Override
@@ -84,13 +82,13 @@ public class OllamaClient implements LLMClient {
 
 	@Override
 	public String chat(String prompt, String model) {
-		return chat(prompt, model, 0.7f, 2048);
+		return chat(prompt, model, EclipseLlamaPreferences.getTemperature(), EclipseLlamaPreferences.getMaxTokens());
 	}
 
 	@Override
 	public String chat(String prompt, String model, float temperature, int maxTokens) {
 		try {
-			String payload = OllamaJsonHelper.buildGenerateRequest(model, prompt, false);
+			String payload = OllamaJsonHelper.buildGenerateRequest(model, prompt, false, temperature, maxTokens);
 			String response = sendPost(getEndpoint() + "/api/generate", payload);
 			return OllamaJsonHelper.parseGenerateResponse(response);
 		} catch (Exception e) {
@@ -101,7 +99,8 @@ public class OllamaClient implements LLMClient {
 	@Override
 	public void streamChat(List<ChatMessage> messages, String model, Consumer<String> onChunk,
 			Consumer<String> onComplete, Consumer<String> onError) {
-		streamChat(messages, model, 0.7f, 2048, onChunk, onComplete, onError);
+		streamChat(messages, model, EclipseLlamaPreferences.getTemperature(), EclipseLlamaPreferences.getMaxTokens(),
+				onChunk, onComplete, onError);
 	}
 
 	@Override
@@ -117,7 +116,7 @@ public class OllamaClient implements LLMClient {
 					jsonMessages.put(OllamaJsonHelper.buildChatMessage(msg.getRole(), msg.getContent()));
 				}
 
-				String payload = OllamaJsonHelper.buildChatRequest(model, jsonMessages, true);
+				String payload = OllamaJsonHelper.buildChatRequest(model, jsonMessages, true, temperature, maxTokens);
 
 				URL url = java.net.URI.create(getEndpoint() + "/api/chat").toURL();
 				conn = (HttpURLConnection) url.openConnection();
@@ -133,10 +132,16 @@ public class OllamaClient implements LLMClient {
 					os.flush();
 				}
 
-				InputStream stream = (conn.getResponseCode() >= 400) ? conn.getErrorStream() : conn.getInputStream();
+				int status = conn.getResponseCode();
+				if (status >= 400) {
+					String errBody = readResponse(conn.getErrorStream());
+					final String error = "HTTP " + status + (errBody.isBlank() ? "" : ": " + errBody);
+					Display.getDefault().asyncExec(() -> onError.accept(error));
+					return;
+				}
 
 				try (BufferedReader reader = new BufferedReader(
-						new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+						new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
 					String line;
 					while ((line = reader.readLine()) != null) {
 						String chunk = OllamaJsonHelper.parseChatChunk(line);
@@ -164,13 +169,7 @@ public class OllamaClient implements LLMClient {
 
 	@Override
 	public String generate(String prompt, String model) {
-		try {
-			String payload = OllamaJsonHelper.buildGenerateRequest(model, prompt, false);
-			String response = sendPost(getEndpoint() + "/api/generate", payload);
-			return OllamaJsonHelper.parseGenerateResponse(response);
-		} catch (Exception e) {
-			return "Error: " + e.getMessage();
-		}
+		return chat(prompt, model, EclipseLlamaPreferences.getTemperature(), EclipseLlamaPreferences.getMaxTokens());
 	}
 
 	@Override
@@ -231,8 +230,12 @@ public class OllamaClient implements LLMClient {
 				os.write(payload.getBytes(StandardCharsets.UTF_8));
 				os.flush();
 			}
-			InputStream stream = (conn.getResponseCode() >= 400) ? conn.getErrorStream() : conn.getInputStream();
-			return readResponse(stream);
+			int status = conn.getResponseCode();
+			if (status >= 400) {
+				String errBody = readResponse(conn.getErrorStream());
+				throw new IOException("HTTP " + status + (errBody.isBlank() ? "" : ": " + errBody));
+			}
+			return readResponse(conn.getInputStream());
 		} finally {
 			conn.disconnect();
 		}
